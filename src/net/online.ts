@@ -155,16 +155,22 @@ export class OnlineRoom {
       }
       this.handle(message);
     });
-    socket.addEventListener('close', () => {
-      if (this.closed || socket !== this.socket) {
+    // Browsers follow a failed connection with `close`; some runtimes send only `error`. Either
+    // one means this socket is gone, and it is acted on once.
+    let gone = false;
+    const dropped = (): void => {
+      if (gone || this.closed || socket !== this.socket) {
         return;
       }
+      gone = true;
       if (this.info === null) {
         refused?.('connection');
         return;
       }
       this.reconnect();
-    });
+    };
+    socket.addEventListener('close', dropped);
+    socket.addEventListener('error', dropped);
   }
 
   /** The connection dropped after this device had a seat: try to take the seat back. */
