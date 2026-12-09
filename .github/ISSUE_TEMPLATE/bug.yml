@@ -1,0 +1,36 @@
+name: Bug
+description: Something went wrong in a match. Attach the match log so it can be replayed to the tick.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: input
+    id: log
+    attributes:
+      label: Match log
+      description: The report file name (logs/reports/ROOM-tTICK.ndjson) or attach the log from the pause menu (Copy / Download match log).
+    validations:
+      required: true
+  - type: input
+    id: tick
+    attributes:
+      label: Tick of the report marker
+      description: In the log's file name or its marker line. If you didn't press Report, roughly when it happened (m:ss).
+  - type: input
+    id: slot
+    attributes:
+      label: Your slot or team and role
+  - type: dropdown
+    id: device
+    attributes:
+      label: Device
+      options: [Phone controller, Gamepad, Keyboard, Touch on the screen, Other]
+  - type: input
+    id: build
+    attributes:
+      label: Build (from the pause menu)
+      description: Version and hash, for example 0.14.0+cd7786e.

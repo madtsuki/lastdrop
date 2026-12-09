@@ -1,0 +1,113 @@
+{
+  "$comment": "Bot personalities and skill tiers. Every roster role from the playbook is kept; `role` names it. Percentages are whole numbers; amounts come from the table in play. Bots read a slot view only: the other flask and the other cup during a pour are never theirs to see.",
+  "paramsDoc": {
+    "style": "which plan the bot follows when a round opens (src/ai/bot.ts)",
+    "sharePct": "percent of the bot's fair share (flask left / wins still needed) it is willing to pour",
+    "marginGrains": "how many reveal grains above its read of the other seat it aims",
+    "capPct": "percent of the fair share it will not go above when chasing",
+    "inBalance": "false keeps a bot out of balance statistics (the fuzzer)",
+    "targetNoisePct": "tier: how far, in percent, a pour lands from what the bot meant",
+    "dragMlPerTick": "tier: how fast the bot moves its cup level, the way a hand drags",
+    "thinkTicks": "tier: how long it looks at the cup before setting down"
+  },
+  "skillTiers": {
+    "bronze": { "targetNoisePct": 18, "dragMlPerTick": 2, "thinkTicks": 50 },
+    "silver": { "targetNoisePct": 9, "dragMlPerTick": 4, "thinkTicks": 30 },
+    "gold": { "targetNoisePct": 3, "dragMlPerTick": 8, "thinkTicks": 15 }
+  },
+  "personalities": [
+    {
+      "id": "miser",
+      "role": "economy",
+      "style": "miser",
+      "sharePct": 75,
+      "marginGrains": 1,
+      "capPct": 100,
+      "inBalance": true
+    },
+    {
+      "id": "shark",
+      "role": "hunter",
+      "style": "shark",
+      "sharePct": 100,
+      "marginGrains": 2,
+      "capPct": 160,
+      "inBalance": true
+    },
+    {
+      "id": "closer",
+      "role": "leaderkill",
+      "style": "closer",
+      "sharePct": 60,
+      "marginGrains": 1,
+      "capPct": 100,
+      "inBalance": true
+    },
+    {
+      "id": "sprinter",
+      "role": "runner",
+      "style": "sprinter",
+      "sharePct": 30,
+      "marginGrains": 0,
+      "capPct": 100,
+      "inBalance": true
+    },
+    {
+      "id": "metronome",
+      "role": "controller",
+      "style": "metronome",
+      "sharePct": 100,
+      "marginGrains": 0,
+      "capPct": 100,
+      "inBalance": true
+    },
+    {
+      "id": "warden",
+      "role": "defender",
+      "style": "warden",
+      "sharePct": 100,
+      "marginGrains": 2,
+      "capPct": 150,
+      "inBalance": true
+    },
+    {
+      "id": "magpie",
+      "role": "opportunist",
+      "style": "magpie",
+      "sharePct": 100,
+      "marginGrains": 1,
+      "capPct": 130,
+      "inBalance": true
+    },
+    {
+      "id": "plunger",
+      "role": "gambler",
+      "style": "plunger",
+      "sharePct": 60,
+      "marginGrains": 0,
+      "capPct": 100,
+      "inBalance": true
+    },
+    {
+      "id": "rookie",
+      "role": "novice",
+      "style": "rookie",
+      "sharePct": 60,
+      "marginGrains": 0,
+      "capPct": 100,
+      "inBalance": true
+    },
+    {
+      "id": "chaos",
+      "role": "fuzzer",
+      "style": "chaos",
+      "sharePct": 0,
+      "marginGrains": 0,
+      "capPct": 0,
+      "inBalance": false
+    }
+  ],
+  "later": [
+    { "id": "mirror", "role": "imitation", "note": "trained on uploaded human logs; not built" }
+  ]
+}

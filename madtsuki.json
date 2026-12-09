@@ -1,0 +1,87 @@
+{
+  "$schema": "https://raw.githubusercontent.com/madtsuki/madtsuki/main/schema/v1/madtsuki.schema.json",
+  "schemaVersion": 1,
+  "slug": "lastdrop",
+  "defaultLocale": "en",
+  "title": "Lastdrop",
+  "tagline": "Pour more than your rival. Don't run dry. A two-player bluffing game about one flask and a hidden cup.",
+  "description": "Two players each have a flask that is never refilled. Every round both fill a cup **at the same time, hidden from each other**; the fuller cup takes the round. First to five takes the match.\n\n## The catch\n\nNothing you pour comes back, and you never see how much your rival has left. Win a round big and you may have nothing for the next; run dry first and the match is as good as gone.\n\n## How a round goes\n\n- **Fill in secret**: drag up to fill your cup, down to pour some back.\n- **Set down**: what is in the cup is spent for good.\n- **Reveal**: both cups are shown, your rival's only to the nearest 10 ml.\n\n## Play your way\n\n- Nine bot rivals, each with its own way of pouring, at three levels of skill.\n- Two players on one device, passing it back and forth. The game stays silent while you pour, so nothing gives you away.\n- Online rooms with a four-letter code. The server referees and never sends a seat anything it should not see.\n- Three match lengths: Quick shot, Counter and Cellar.\n- Mouse, touch, keyboard and gamepad. Reduced motion, text size and emblems so nothing is told by colour alone.\n- Every match is a small log that replays exactly.",
+  "type": "game",
+  "status": "prototype",
+  "tags": [
+    "multiplayer",
+    "bluffing",
+    "hidden-information",
+    "simultaneous-turns",
+    "browser-game",
+    "free-to-play",
+    "bots",
+    "pass-and-play",
+    "typescript"
+  ],
+  "genres": ["strategy", "bluffing", "party"],
+  "platforms": ["web"],
+  "languages": ["en"],
+  "players": {
+    "min": 1,
+    "max": 2,
+    "modes": ["single-player", "local-multiplayer", "online-multiplayer", "versus", "bots"]
+  },
+  "controls": ["mouse", "touch", "keyboard", "gamepad"],
+  "links": [
+    {
+      "kind": "docs",
+      "url": "https://github.com/madtsuki/lastdrop/blob/main/docs/GDD.md",
+      "label": "Game design doc"
+    },
+    { "kind": "issues", "url": "https://github.com/madtsuki/lastdrop/issues" },
+    {
+      "kind": "video",
+      "url": "https://youtube.com/shorts/Xw6NrxPNHqo",
+      "label": "The short video that inspired it"
+    }
+  ],
+  "logos": {
+    "icon": { "src": "public/favicon.svg", "alt": "Lastdrop icon", "width": 64, "height": 64 }
+  },
+  "images": [
+    { "kind": "og", "src": "public/og.png", "alt": "Lastdrop", "width": 1200, "height": 630 },
+    {
+      "kind": "screenshot",
+      "src": "docs/media/pour.png",
+      "alt": "Mid-pour: your blue flask tilts into your cup while your rival's cup sits behind a screen",
+      "width": 1100,
+      "height": 760
+    },
+    {
+      "kind": "screenshot",
+      "src": "docs/media/reveal.png",
+      "alt": "The reveal: 140 ml against about 120 ml, and the round is yours",
+      "width": 1100,
+      "height": 760
+    },
+    {
+      "kind": "screenshot",
+      "src": "docs/media/rivals.png",
+      "alt": "Picking a rival: nine bots with roles, threat levels, traits and how to beat each",
+      "width": 1200,
+      "height": 1000
+    },
+    {
+      "kind": "screenshot",
+      "src": "docs/media/home.png",
+      "alt": "The home page: ways to play and how a round works",
+      "width": 1200,
+      "height": 1396
+    }
+  ],
+  "colors": {
+    "primary": "#2f6fde",
+    "accent": "#ffb347",
+    "background": "#0b1220",
+    "foreground": "#f2ecdc"
+  },
+  "credits": [
+    { "name": "Dillon Streator", "roles": ["Design", "Code"], "github": "dillonstreator" }
+  ]
+}

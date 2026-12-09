@@ -1,0 +1,9 @@
+dist
+build
+node_modules
+tests/golden
+package-lock.json
+CHANGELOG.md
+.changeset/*.md
+data/strings/en-XA.json
+logs

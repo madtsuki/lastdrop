@@ -1,0 +1,16 @@
+{
+  "$comment": "What balanced means for Lastdrop. Shares are fractions of matches. Reported per table by `bots tournament`; a miss is reported, not failed, because a tuning change is a person's decision.",
+  "winReasonShare": {
+    "score": [0.5, 0.9],
+    "drought": [0.05, 0.4],
+    "cap": [0, 0.15],
+    "reserve": [0, 0.05],
+    "coin": [0, 0.02]
+  },
+  "medianRounds": { "counter": [6, 10], "shot": [4, 6], "cellar": [9, 14] },
+  "comebackRate": { "min": 0.2 },
+  "firstRoundWinCorrelation": { "max": 0.62 },
+  "tieRoundShare": { "max": 0.15 },
+  "bestBotWinRate": { "max": 0.7 },
+  "sideWinRate": { "maxZ": 2.0, "minMatches": 1000 }
+}

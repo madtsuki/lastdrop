@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0b1220" />
+    <title>Lastdrop: the blind pouring duel. Play free in your browser</title>
+    <meta
+      name="description"
+      content="Lastdrop is a free two-player bluffing game. Each round both players pour in secret from a flask that is never refilled; the fuller cup wins. Play a bot, a friend on one device, or online."
+    />
+    <meta
+      name="keywords"
+      content="pouring game, blind bidding game, bluffing game, two player browser game, play online with a friend"
+    />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <link rel="manifest" href="./site.webmanifest" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Lastdrop" />
+    <meta property="og:title" content="Lastdrop: the blind pouring duel" />
+    <meta
+      property="og:description"
+      content="Pour more than your rival. Don't run dry. A free two-player bluffing game in your browser."
+    />
+    <meta property="og:image" content="./og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Lastdrop: the blind pouring duel" />
+    <meta
+      name="twitter:description"
+      content="Pour more than your rival. Don't run dry. A free two-player bluffing game in your browser."
+    />
+    <meta name="twitter:image" content="./og.png" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "VideoGame",
+        "name": "Lastdrop",
+        "description": "A two-player bluffing game. Each round both players pour in secret from a flask that is never refilled; the fuller cup wins the round, and first to five wins the match.",
+        "genre": ["Strategy", "Bluffing", "Party"],
+        "gamePlatform": "Web browser",
+        "applicationCategory": "Game",
+        "operatingSystem": "Any",
+        "playMode": ["SinglePlayer", "MultiPlayer"],
+        "numberOfPlayers": { "@type": "QuantitativeValue", "minValue": 1, "maxValue": 2 },
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+      }
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <noscript>
+      <h1>Lastdrop</h1>
+      <p>Pour more than your rival. Don't run dry.</p>
+      <p>
+        A two-player bluffing game about one flask and a hidden cup. Each round you both pour in
+        secret; the fuller cup wins, and nothing you pour ever comes back. Lastdrop needs JavaScript
+        to run.
+      </p>
+    </noscript>
+    <script type="module" src="/src/client/main.tsx"></script>
+  </body>
+</html>

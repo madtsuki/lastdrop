@@ -1,0 +1,17 @@
+{
+  "$comment": "Colours. The two seats sit on the blue-orange axis with a lightness gap, and each has an emblem shape, so nothing is told by colour alone.",
+  "background": "#0b1220",
+  "backdrop": "#111c30",
+  "counter": "#3a2c20",
+  "counterEdge": "#5a4633",
+  "glass": "#dfe9f5",
+  "text": "#f2ecdc",
+  "textDim": "#9fb0c8",
+  "screen": "#24344f",
+  "screenLine": "#3d5378",
+  "alert": "#ffe27a",
+  "seats": [
+    { "id": "tide", "emblem": "ring", "main": "#2f6fde", "dark": "#1b3f85", "liquid": "#5aa2ff" },
+    { "id": "ember", "emblem": "peak", "main": "#ffb347", "dark": "#a8641a", "liquid": "#ffd08a" }
+  ]
+}

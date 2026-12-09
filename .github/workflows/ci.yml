@@ -1,0 +1,58 @@
+# CI on every pull request and on main.
+# Actions are pinned to full commit SHAs (the ones Lanternfall's ci.yml used on 2026-12-08). Pin any
+# action you add the same way, from the action's own release page.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the changeset check compares against main
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: scripts/check-agent-files.sh
+      - run: npm run typecheck
+      - run: npm run build # the client bundles
+      - run: npm run format:check # the formatter decides layout (AGENTS.md §12)
+      # banned APIs in sim/, the layer rule and the strings check (tests/banned.test.ts,
+      # tests/i18n.test.ts) run inside the test command
+      - run: npm test # sim, replay, goldens (runtime 1), bots, authority, server, agent verbs, perf, strings
+      - run: npm run test:fuzz # a longer run of the same file than the one inside npm test
+        env:
+          FUZZ_MATCHES: 300
+      - if: github.event_name == 'pull_request' && github.head_ref != 'changeset-release/main'
+        run: npx changeset status --since=origin/main
+
+  # Golden replays on a second runtime: Playwright drives headless Chromium.
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:browser # every golden reproduces its hashes in the browser; one headless render

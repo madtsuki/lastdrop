@@ -1,0 +1,11 @@
+node_modules/
+dist/
+build/
+logs/
+*.log
+.lastdrop/
+.DS_Store
+# vendor-specific agent files are never committed (AGENTS.md is the only instruction file)
+CLAUDE.md
+.claude/
+.cursor/

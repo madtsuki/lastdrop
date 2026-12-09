@@ -1,0 +1,14 @@
+{
+  "$comment": "Every gameplay number. Amounts are integer units of 0.01 ml; times are ticks at tickHz. A change here changes the tuning hash in every log header.",
+  "version": 2,
+  "tickHz": 60,
+  "restTicks": 30,
+  "pourWindowTicks": 720,
+  "levelUnits": 100,
+  "revealGrainUnits": 1000,
+  "tables": {
+    "counter": { "flaskUnits": 100000, "cupUnits": 30000, "winsToWin": 5, "maxRounds": 12 },
+    "shot": { "flaskUnits": 60000, "cupUnits": 25000, "winsToWin": 3, "maxRounds": 7 },
+    "cellar": { "flaskUnits": 150000, "cupUnits": 30000, "winsToWin": 7, "maxRounds": 16 }
+  }
+}

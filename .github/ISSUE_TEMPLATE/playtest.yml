@@ -1,0 +1,25 @@
+name: Playtest notes
+description: Findings from a playtest session (template docs/PLAYTEST.md for the full sheet).
+labels: [playtest]
+body:
+  - type: input
+    id: date
+    attributes:
+      label: Date and build
+    validations:
+      required: true
+  - type: textarea
+    id: questions
+    attributes:
+      label: Questions the session set out to answer
+  - type: textarea
+    id: findings
+    attributes:
+      label: Findings
+      description: One per line, with the log and tick where it shows. Classify each as bug, feel, readability or balance.
+    validations:
+      required: true
+  - type: textarea
+    id: decisions
+    attributes:
+      label: Proposed changes, and how each will be measured afterwards

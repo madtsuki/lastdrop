@@ -1,0 +1,10 @@
+{
+  "name": "Lastdrop",
+  "short_name": "Lastdrop",
+  "description": "A two-player bluffing game: pour in secret, the fuller cup wins, and the flask is never refilled.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0b1220",
+  "theme_color": "#0b1220",
+  "icons": [{ "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}
