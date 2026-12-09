@@ -8,10 +8,16 @@ import type { GameAudio } from '../audio/audio.ts';
 import { LevelInput } from '../input/input.ts';
 import type { Referee } from '../net/referee.ts';
 import { createStage } from '../render/scene.ts';
+import { QRCodeSVG } from 'qrcode.react';
 import { QuitDialog } from './Dialogs.tsx';
 import { Game, type GameUi, type Mode } from './game.ts';
 import { t, tCount } from './i18n.ts';
 import type { Options } from './options.ts';
+
+/** The link that opens the game and joins this room. */
+function inviteLink(code: string): string {
+  return `${window.location.origin}${window.location.pathname}?room=${code}`;
+}
 
 export interface Session {
   referee: Referee;
@@ -202,11 +208,25 @@ export function GameScreen(props: {
           {session.roomCode !== null && (
             <>
               <p className="font-mono text-5xl font-bold tracking-[0.3em]">{session.roomCode}</p>
+              {/* dark on white with a quiet border, whatever the theme: that is what cameras read */}
+              <figure className="grid justify-items-center gap-2">
+                <div className="rounded-xl bg-white p-3">
+                  <QRCodeSVG
+                    value={inviteLink(session.roomCode)}
+                    size={168}
+                    level="M"
+                    title={t('online.qrLabel', { code: session.roomCode })}
+                  />
+                </div>
+                <figcaption className="text-sm text-muted-foreground">
+                  {t('online.scan')}
+                </figcaption>
+              </figure>
               <Button
                 variant="secondary"
                 className="h-11"
                 onClick={() => {
-                  const link = `${window.location.origin}${window.location.pathname}?room=${session.roomCode}`;
+                  const link = inviteLink(session.roomCode ?? '');
                   void navigator.clipboard.writeText(link).then(() => toast(t('online.copied')));
                 }}
               >

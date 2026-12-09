@@ -213,5 +213,7 @@
   "quit.leave": "Leave",
   "online.reconnecting": "Connection lost. Reconnecting…",
   "online.reconnected": "Back online.",
-  "demo.blind": "Your rival is pouring right now, and you cannot see their cup. Fill yours, then set it down to find out."
+  "demo.blind": "Your rival is pouring right now, and you cannot see their cup. Fill yours, then set it down to find out.",
+  "online.scan": "Scan to join from another device",
+  "online.qrLabel": "QR code for the invite link to room {{code}}"
 }
