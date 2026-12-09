@@ -1,5 +1,12 @@
 # lastdrop
 
+## 0.3.0
+
+### Minor Changes
+
+- [#1](https://github.com/madtsuki/lastdrop/pull/1) [`92cbf2d`](https://github.com/madtsuki/lastdrop/commit/92cbf2dedecfd51756c52275d99fd51ca879a90c) Thanks [@dillonstreator](https://github.com/dillonstreator)! - An online room now shows a QR code for its invite link, so a second device can join by pointing
+  its camera at the first.
+
 ## 0.2.0
 
 ### Minor Changes
