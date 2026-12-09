@@ -2,6 +2,11 @@
 // person's drag makes. It never sees the other flask or the other cup during a pour. A bot plans
 // a target when a round opens, misjudges it a little by its skill tier, drags its cup there at a
 // hand's speed, looks at it, and sets down.
+//
+// A plan that only followed what the bot has been shown could be read and topped by a drop every
+// round. So each personality is a leaning, not a rule: margins are drawn, the size of a pour
+// wobbles, and now and then a bot does the thing it is known not to do. All of it comes from the
+// bot's own seeded stream, so a match still replays.
 import { LOCK, VALID_BITS, makeMask } from '../sim/bits.ts';
 import type { SlotView } from '../sim/observe.ts';
 import { rngBelow, rngSeed, type Rng } from '../sim/rng.ts';
@@ -25,6 +30,10 @@ export interface Personality {
   sharePct: number;
   marginGrains: number;
   capPct: number;
+  /** How far, in percent either way, a planned pour is stretched or shrunk. */
+  wobblePct: number;
+  /** Percent of rounds played against type: a saver pours big, a spender sits out. */
+  bluffPct: number;
   inBalance: boolean;
 }
 
@@ -72,7 +81,7 @@ interface Read {
   oppLast: number;
   /** The larger of the other seat's last two shown pours, or -1. */
   oppRecent: number;
-  /** An upper bound on the other flask: its start minus every shown pour. Spills are unseen. */
+  /** An upper bound on the other flask: its start minus every shown pour, each rounded to the grain. */
   oppFlaskGuess: number;
 }
 
@@ -100,37 +109,46 @@ interface Plan {
   why: string;
 }
 
-/** Everything the other seat could still put in one cup, plus a margin. */
-function denyAll(read: Read, personality: Personality): number {
-  return Math.min(read.oppFlaskGuess, read.most) + personality.marginGrains * read.grain;
+/** A margin over a read of the other seat: anything from nothing to twice the personality's. */
+function margin(read: Read, personality: Personality, rng: Rng): number {
+  return rngBelow(rng, 2 * personality.marginGrains * read.grain + 1);
 }
 
-function planMiser(read: Read, personality: Personality): Plan {
+/** Everything the other seat could still put in one cup, plus a margin. */
+function denyAll(read: Read, personality: Personality, rng: Rng): number {
+  return Math.min(read.oppFlaskGuess, read.most) + margin(read, personality, rng);
+}
+
+function planMiser(read: Read, personality: Personality, rng: Rng): Plan {
   const budget = percent(read.fairShare, personality.sharePct);
   if (read.oppLast < 0) {
     return { target: budget, why: 'open under my share' };
   }
-  const justOver = read.oppLast + personality.marginGrains * read.grain;
+  const justOver = read.oppLast + margin(read, personality, rng);
   return { target: Math.min(budget, justOver), why: 'spend as little as wins' };
 }
 
-function planShark(read: Read, personality: Personality): Plan {
+function planShark(read: Read, personality: Personality, rng: Rng): Plan {
   if (read.oppRecent < 0) {
     return { target: read.fairShare, why: 'open at my share' };
   }
-  const chase = read.oppRecent + personality.marginGrains * read.grain;
+  const chase = read.oppRecent + margin(read, personality, rng);
   return {
     target: Math.min(chase, percent(read.fairShare, personality.capPct)),
     why: 'beat their recent pour',
   };
 }
 
-function planCloser(read: Read, personality: Personality): Plan {
+function planCloser(read: Read, personality: Personality, rng: Rng): Plan {
   if (read.oppNeed === 1) {
-    return { target: denyAll(read, personality), why: 'deny their last round' };
+    return { target: denyAll(read, personality, rng), why: 'deny their last round' };
   }
   if (read.need === 1) {
-    return { target: read.most, why: 'everything on my last round' };
+    // most of it, not always all of it: a known all-in is a round the other seat can skip
+    return {
+      target: percent(read.most, 70 + rngBelow(rng, 31)),
+      why: 'nearly everything on my last round',
+    };
   }
   return { target: percent(read.fairShare, personality.sharePct), why: 'save for the end' };
 }
@@ -147,29 +165,31 @@ function planMetronome(view: SlotView): Plan {
   return { target: steady, why: 'the same pour every round' };
 }
 
-function planWarden(view: SlotView, read: Read, personality: Personality): Plan {
+function planWarden(view: SlotView, read: Read, personality: Personality, rng: Rng): Plan {
   if (read.oppNeed === 1) {
-    return { target: denyAll(read, personality), why: 'hold the door' };
+    // a door held with everything every time is a door the other seat learns to walk away from
+    const hold = percent(denyAll(read, personality, rng), 55 + rngBelow(rng, 46));
+    return { target: hold, why: 'hold the door' };
   }
   if (view.opp.wins > view.me.wins && read.oppRecent >= 0) {
-    const answer = read.oppRecent + personality.marginGrains * read.grain;
+    const answer = read.oppRecent + margin(read, personality, rng);
     return {
       target: Math.min(answer, percent(read.fairShare, personality.capPct)),
       why: 'answer their lead',
     };
   }
-  return { target: read.grain, why: 'a token pour while level' };
+  return { target: rngBelow(rng, 3) * read.grain, why: 'a token pour while level' };
 }
 
-function planMagpie(view: SlotView, read: Read, personality: Personality): Plan {
-  const margin = personality.marginGrains * read.grain;
+function planMagpie(view: SlotView, read: Read, personality: Personality, rng: Rng): Plan {
+  const over = margin(read, personality, rng);
   const cap = percent(read.fairShare, personality.capPct);
   if (read.oppFlaskGuess < percent(view.me.flask + view.me.cup, 60)) {
     const theirShare = Math.trunc(read.oppFlaskGuess / read.oppNeed);
-    return { target: Math.min(theirShare + margin, cap), why: 'they are running low' };
+    return { target: Math.min(theirShare + over, cap), why: 'they are running low' };
   }
   if (read.oppLast >= 0 && read.oppLast < read.fairShare) {
-    return { target: Math.min(read.oppLast + margin, cap), why: 'a cheap round is on offer' };
+    return { target: Math.min(read.oppLast + over, cap), why: 'a cheap round is on offer' };
   }
   if (read.oppLast < 0) {
     return { target: percent(read.fairShare, 80), why: 'feel them out' };
@@ -194,19 +214,19 @@ function planRound(view: SlotView, personality: Personality, rng: Rng): Plan {
   const read = readView(view);
   switch (personality.style) {
     case 'miser':
-      return planMiser(read, personality);
+      return planMiser(read, personality, rng);
     case 'shark':
-      return planShark(read, personality);
+      return planShark(read, personality, rng);
     case 'closer':
-      return planCloser(read, personality);
+      return planCloser(read, personality, rng);
     case 'sprinter':
       return planSprinter(view, personality);
     case 'metronome':
       return planMetronome(view);
     case 'warden':
-      return planWarden(view, read, personality);
+      return planWarden(view, read, personality, rng);
     case 'magpie':
-      return planMagpie(view, read, personality);
+      return planMagpie(view, read, personality, rng);
     case 'plunger':
       return planPlunger(read, personality, rng);
     case 'rookie':
@@ -214,6 +234,25 @@ function planRound(view: SlotView, personality: Personality, rng: Rng): Plan {
     case 'chaos':
       return { target: 0, why: 'random buttons' };
   }
+}
+
+/**
+ * Take the edge off a plan so it cannot be read: now and then play against type, otherwise
+ * stretch or shrink the pour. A round that decides the match is never thrown away.
+ */
+function unsettle(plan: Plan, read: Read, personality: Personality, rng: Rng): Plan {
+  const roll = rngBelow(rng, 100);
+  const stretch = 100 - personality.wobblePct + rngBelow(rng, 2 * personality.wobblePct + 1);
+  const bluffSize = 110 + rngBelow(rng, 91);
+  if (roll < personality.bluffPct && read.oppNeed > 1) {
+    if (plan.target * 2 < read.fairShare) {
+      return { target: percent(read.fairShare, bluffSize), why: 'against type: pour big' };
+    }
+    if (read.need > 1) {
+      return { target: 0, why: 'against type: sit out' };
+    }
+  }
+  return { target: percent(plan.target, stretch), why: plan.why };
 }
 
 /** Look up `personality/tier` in the bots data. Throws on an unknown id. */
@@ -243,12 +282,18 @@ export function createBot(data: BotsData, botId: string, seed: number, slot: num
 
   function plan(view: SlotView): void {
     const read = readView(view);
-    const round = planRound(view, personality, rng);
+    const round = unsettle(planRound(view, personality, rng), read, personality, rng);
     const noiseSpan = percent(round.target, tier.targetNoisePct);
     const noise = rngBelow(rng, 2 * noiseSpan + 1) - noiseSpan;
     // a plan of nothing stays nothing: sitting a round out is a choice, not a misjudged pour
-    const units = round.target <= 0 ? 0 : clamp(round.target + noise, 1, read.most);
-    target = Math.trunc(units / view.levelUnits);
+    // Emptying the flask loses the match unless this round wins it, so a step stays behind.
+    const decider = view.me.wins === view.table.winsToWin - 1;
+    const most = Math.max(view.levelUnits, read.most - (decider ? 0 : view.levelUnits));
+    const units = round.target <= 0 ? 0 : clamp(round.target + noise, view.levelUnits, most);
+    target = Math.max(1, Math.trunc(units / view.levelUnits));
+    if (round.target <= 0) {
+      target = 0;
+    }
     why = round.why;
     plannedRound = view.round;
     level = 0;

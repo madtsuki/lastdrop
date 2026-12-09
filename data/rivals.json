@@ -1,14 +1,14 @@
 {
-  "$comment": "How each rival is shown in the menu. Display only: nothing here reaches the sim. Traits are 1 to 5 and describe the plan in src/ai/bot.ts. Threat is 1 to 3, from the silver-tier round robins of 1,215 matches a table (win rate under 0.4: 1; under 0.7: 2; else 3). Order is the order shown.",
+  "$comment": "How each rival is shown in the menu. Display only: nothing here reaches the sim. Traits are 1 to 5 and describe the plan in src/ai/bot.ts. Threat is 1 to 3, from the bot's average win rate over the silver-tier round robins of 1,215 matches on each of the three tables (under 0.45: 1; 0.60 and over: 3; else 2). Order is the order shown, easiest first.",
   "rivals": [
-    { "id": "rookie", "bold": 3, "patient": 2, "reads": 1, "threat": 1 },
     { "id": "plunger", "bold": 5, "patient": 1, "reads": 1, "threat": 1 },
-    { "id": "metronome", "bold": 2, "patient": 3, "reads": 1, "threat": 1 },
-    { "id": "sprinter", "bold": 5, "patient": 1, "reads": 1, "threat": 2 },
-    { "id": "closer", "bold": 3, "patient": 4, "reads": 2, "threat": 2 },
+    { "id": "sprinter", "bold": 5, "patient": 1, "reads": 1, "threat": 1 },
     { "id": "miser", "bold": 1, "patient": 5, "reads": 2, "threat": 2 },
+    { "id": "warden", "bold": 2, "patient": 5, "reads": 4, "threat": 2 },
     { "id": "shark", "bold": 4, "patient": 2, "reads": 5, "threat": 2 },
-    { "id": "magpie", "bold": 2, "patient": 4, "reads": 5, "threat": 3 },
-    { "id": "warden", "bold": 2, "patient": 5, "reads": 4, "threat": 3 }
+    { "id": "rookie", "bold": 3, "patient": 2, "reads": 1, "threat": 2 },
+    { "id": "metronome", "bold": 2, "patient": 3, "reads": 1, "threat": 2 },
+    { "id": "magpie", "bold": 2, "patient": 4, "reads": 5, "threat": 2 },
+    { "id": "closer", "bold": 3, "patient": 4, "reads": 2, "threat": 3 }
   ]
 }

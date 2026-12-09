@@ -1,6 +1,6 @@
 // The page around the table: menus, setup, the online lobby and options. Every word comes from
 // the string table; every control is a shadcn component.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { Toaster, toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -16,17 +16,18 @@ import { Label } from '@/components/ui/label';
 import { Slider } from '@/components/ui/slider';
 import { Switch } from '@/components/ui/switch';
 import { ArrowLeft, CircleHelp, Droplet, Settings } from 'lucide-react';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { GameAudio } from '../audio/audio.ts';
 import { OnlineReferee, OnlineRoom, defaultSocketUrl, type OnlineFailure } from '../net/online.ts';
 import { buildWorld, tuningHash } from '../sim/world.ts';
 import { botsData, tierIds, tuning } from './content.ts';
-import { GameScreen, type Session } from './GameScreen.tsx';
+import type { Session } from './GameScreen.tsx';
 import { Home } from './Home.tsx';
 import {
   LOCALES,
   LOCALE_STORAGE_KEY,
   PSEUDO_LOCALE,
+  currentLocale,
   isStringKey,
   setLocale,
   t,
@@ -34,11 +35,16 @@ import {
 } from './i18n.ts';
 import { LocalReferee } from './local.ts';
 import { TEXT_SCALES, devicePid, loadOptions, saveOptions, type Options } from './options.ts';
-import { Pick, type PickItem } from './Pick.tsx';
+import { HowToDialog, OptionsDialog } from './Dialogs.tsx';
 import { RivalPicker } from './RivalPicker.tsx';
 import { TablePicker } from './TablePicker.tsx';
 
 type Screen = 'menu' | 'bot' | 'pass' | 'online';
+
+// the table brings the renderer with it, so it loads when a match starts, not with the menu
+const GameScreen = lazy(() =>
+  import('./GameScreen.tsx').then((module) => ({ default: module.GameScreen })),
+);
 
 const TEXT_SCALE_KEYS = ['options.textNormal', 'options.textLarge', 'options.textLarger'] as const;
 const CODE_LENGTH = 4;
@@ -59,6 +65,8 @@ export function App() {
   const [skill, setSkill] = useState('silver');
   const [code, setCode] = useState('');
   const [status, setStatus] = useState('');
+  const [connecting, setConnecting] = useState(false);
+  const sessionCount = useRef(0);
   const [, setLocaleTick] = useState(0);
   const audio = useMemo(() => new GameAudio(), []);
   // the Game reads options live from one object, so it sees changes made mid-match
@@ -72,10 +80,12 @@ export function App() {
 
   useEffect(() => {
     audio.setVolume(options.sound);
-    document.documentElement.style.fontSize = `${16 * options.textScale}px`;
+    // a percentage, so the browser's own text size setting still counts
+    document.documentElement.style.fontSize = `${options.textScale * 100}%`;
   }, [audio, options.sound, options.textScale]);
 
   useEffect(() => {
+    document.documentElement.lang = currentLocale();
     const room = new URLSearchParams(window.location.search).get('room');
     if (room !== null) {
       setCode(room.toUpperCase().slice(0, CODE_LENGTH));
@@ -95,7 +105,7 @@ export function App() {
     }
     change({ language: tag });
     void setLocale(tag).then(() => {
-      document.documentElement.lang = tag === '' ? navigator.language : tag;
+      document.documentElement.lang = currentLocale();
       setLocaleTick((tick) => tick + 1);
     });
   };
@@ -118,13 +128,18 @@ export function App() {
       referee,
       mode: bot === null ? 'pass' : 'bot',
       botId: bot === null ? null : rival,
+      id: (sessionCount.current += 1),
       waiting: '',
       roomCode: null,
     });
   };
 
   const startOnline = async (request: { table: string } | { code: string }): Promise<void> => {
+    if (connecting) {
+      return;
+    }
     audio.unlock();
+    setConnecting(true);
     setStatus(t('online.connecting'));
     const room = new OnlineRoom(defaultSocketUrl(window.location), devicePid(), tuningHash(tuning));
     try {
@@ -138,24 +153,20 @@ export function App() {
         referee: new OnlineReferee(room, buildWorld(tuning, info.table), info.slot),
         mode: 'online',
         botId: null,
+        id: (sessionCount.current += 1),
         waiting: t('online.waiting', { code: info.code }),
         roomCode: info.code,
       });
     } catch (failure) {
       room.close();
-      setStatus(errorText(typeof failure === 'string' ? (failure as OnlineFailure) : 'connection'));
+      setStatus(
+        errorText(failure instanceof Error ? (failure.message as OnlineFailure) : 'connection'),
+      );
+    } finally {
+      setConnecting(false);
     }
   };
 
-  const languages: PickItem[] = [
-    { value: 'auto', label: t('options.languageAuto') },
-    ...LOCALES.map((tag) => ({ value: tag, label: tId('lang', tag) })),
-    ...(import.meta.env.DEV ? [{ value: PSEUDO_LOCALE, label: PSEUDO_LOCALE }] : []),
-  ];
-  const textScales: PickItem[] = TEXT_SCALES.map((scale, index) => ({
-    value: String(scale),
-    label: t(TEXT_SCALE_KEYS[index]),
-  }));
   const title = (text: string) => (
     <div className="flex items-center gap-2 pt-6">
       <Button
@@ -166,47 +177,62 @@ export function App() {
       >
         <ArrowLeft aria-hidden />
       </Button>
-      <h1 className="text-2xl font-bold tracking-tight">{text}</h1>
+      <h1 className="display text-3xl sm:text-4xl">{text}</h1>
     </div>
   );
-  const sectionTitle = (text: string) => <h2 className="text-lg font-semibold">{text}</h2>;
+  const sectionTitle = (text: string) => <h2 className="font-display text-xl font-bold">{text}</h2>;
 
   return (
     <>
       <Toaster theme="dark" position="top-center" />
       {session !== null ? (
-        <GameScreen
-          session={session}
-          options={liveOptions.current}
-          audio={audio}
-          toast={toast}
-          onQuit={quit}
-        />
+        <Suspense fallback={null}>
+          <GameScreen
+            key={session.id}
+            session={session}
+            options={liveOptions.current}
+            audio={audio}
+            toast={toast}
+            onQuit={quit}
+          />
+        </Suspense>
       ) : (
         <div className="mx-auto flex min-h-full w-full max-w-5xl flex-col px-4">
           <header className="flex items-center justify-between py-4">
             <Button
               variant="ghost"
-              className="h-10 gap-2 px-2 text-xl font-bold tracking-tight"
+              className="h-10 gap-2 px-2 font-display text-2xl font-extrabold tracking-tight"
               onClick={() => setScreen('menu')}
             >
               <Droplet className="size-6 text-primary" aria-hidden />
               {t('app.title')}
             </Button>
             <nav className="flex gap-1">
-              <Button variant="ghost" onClick={() => setHowTo(true)}>
-                <CircleHelp data-icon="inline-start" aria-hidden />
-                {t('menu.howTo')}
+              <Button variant="ghost" aria-label={t('menu.howTo')} onClick={() => setHowTo(true)}>
+                <CircleHelp aria-hidden />
+                <span className="hidden sm:inline">{t('menu.howTo')}</span>
               </Button>
-              <Button variant="ghost" onClick={() => setOptionsOpen(true)}>
-                <Settings data-icon="inline-start" aria-hidden />
-                {t('menu.options')}
+              <Button
+                variant="ghost"
+                aria-label={t('menu.options')}
+                onClick={() => setOptionsOpen(true)}
+              >
+                <Settings aria-hidden />
+                <span className="hidden sm:inline">{t('menu.options')}</span>
               </Button>
             </nav>
           </header>
 
-          <main className="flex-1 pb-10">
-            {screen === 'menu' && <Home onMode={setScreen} onHowTo={() => setHowTo(true)} />}
+          <main className="flex-1">
+            {screen === 'menu' && (
+              <Home
+                onMode={setScreen}
+                onRival={(id) => {
+                  setRival(id);
+                  setScreen('bot');
+                }}
+              />
+            )}
 
             {screen === 'bot' && (
               <div className="grid gap-6">
@@ -222,27 +248,36 @@ export function App() {
                         </TabsTrigger>
                       ))}
                     </TabsList>
+                  </Tabs>
+                  {/* all three lines share one cell, so a longer one never moves the page */}
+                  <div className="grid text-sm text-muted-foreground" aria-live="polite">
                     {tierIds.map((tier) => (
-                      <TabsContent
+                      <p
                         key={tier}
-                        value={tier}
-                        className="text-sm text-muted-foreground"
+                        className={
+                          tier === skill
+                            ? 'col-start-1 row-start-1'
+                            : 'invisible col-start-1 row-start-1'
+                        }
+                        aria-hidden={tier !== skill}
                       >
                         {tId('tierBlurb', tier)}
-                      </TabsContent>
+                      </p>
                     ))}
-                  </Tabs>
+                  </div>
                 </section>
                 <section className="grid gap-2">
                   {sectionTitle(t('setup.table'))}
                   <TablePicker value={table} onChange={setTable} />
                 </section>
-                <Button
-                  className="h-12 text-base md:w-72"
-                  onClick={() => startLocal(`${rival}/${skill}`)}
-                >
-                  {t('setup.startBot', { name: tId('bot', rival) })}
-                </Button>
+                <div className="sticky bottom-0 z-10 -mx-4 border-t bg-background/85 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
+                  <Button
+                    className="cta h-14 w-full text-lg md:w-80"
+                    onClick={() => startLocal(`${rival}/${skill}`)}
+                  >
+                    {t('setup.startBot', { name: tId('bot', rival) })}
+                  </Button>
+                </div>
               </div>
             )}
 
@@ -254,14 +289,19 @@ export function App() {
                   {sectionTitle(t('setup.table'))}
                   <TablePicker value={table} onChange={setTable} />
                 </section>
-                <Button className="h-12 text-base md:w-72" onClick={() => startLocal(null)}>
-                  {t('setup.start')}
-                </Button>
+                <div className="sticky bottom-0 z-10 -mx-4 border-t bg-background/85 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
+                  <Button
+                    className="cta h-14 w-full text-lg md:w-80"
+                    onClick={() => startLocal(null)}
+                  >
+                    {t('setup.start')}
+                  </Button>
+                </div>
               </div>
             )}
 
             {screen === 'online' && (
-              <div className="grid gap-6">
+              <div className="grid gap-6 pb-10">
                 {title(t('online.title'))}
                 <div className="grid gap-4 md:grid-cols-2 md:items-start">
                   <Card>
@@ -272,6 +312,7 @@ export function App() {
                       <TablePicker value={table} onChange={setTable} />
                       <Button
                         className="h-12 text-base"
+                        disabled={connecting}
                         onClick={() => void startOnline({ table })}
                       >
                         {t('online.create')}
@@ -297,7 +338,7 @@ export function App() {
                       <Button
                         variant="secondary"
                         className="h-12 text-base"
-                        disabled={code.length !== CODE_LENGTH}
+                        disabled={connecting || code.length !== CODE_LENGTH}
                         onClick={() => void startOnline({ code })}
                       >
                         {t('online.join')}
@@ -318,76 +359,18 @@ export function App() {
         </div>
       )}
 
-      <Dialog open={howTo} onOpenChange={setHowTo}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t('howto.title')}</DialogTitle>
-          </DialogHeader>
-          <ul className="list-disc space-y-2 pl-5 text-sm">
-            <li>{t('howto.goal')}</li>
-            <li>{t('howto.round')}</li>
-            <li>{t('howto.flask')}</li>
-            <li>{t('howto.dry')}</li>
-          </ul>
-          <DialogFooter>
-            <Button onClick={() => setHowTo(false)}>{t('howto.close')}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={optionsOpen} onOpenChange={setOptionsOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t('options.title')}</DialogTitle>
-          </DialogHeader>
-          <div className="grid gap-4">
-            <Pick
-              label={t('options.language')}
-              value={options.language === '' ? 'auto' : options.language}
-              items={languages}
-              onChange={(tag) => chooseLanguage(tag === 'auto' ? '' : tag)}
-            />
-            <div className="grid gap-2">
-              <Label>{t('options.sound')}</Label>
-              <Slider
-                aria-label={t('options.sound')}
-                min={0}
-                max={100}
-                step={5}
-                value={Math.round(options.sound * 100)}
-                onValueChange={(value) =>
-                  change({ sound: (Array.isArray(value) ? value[0] : value) / 100 })
-                }
-              />
-            </div>
-            <Pick
-              label={t('options.textSize')}
-              value={String(options.textScale)}
-              items={textScales}
-              onChange={(scale) => change({ textScale: Number(scale) })}
-            />
-            <div className="flex items-center justify-between">
-              <Label htmlFor="opt-motion">{t('options.reduceMotion')}</Label>
-              <Switch
-                id="opt-motion"
-                checked={options.reduceMotion === 'on'}
-                onCheckedChange={(on) => change({ reduceMotion: on ? 'on' : 'off' })}
-              />
-            </div>
-            <div className="flex items-center justify-between">
-              <Label htmlFor="opt-vibration">{t('options.vibration')}</Label>
-              <Switch
-                id="opt-vibration"
-                checked={options.vibration}
-                onCheckedChange={(on) => change({ vibration: on })}
-              />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button onClick={() => setOptionsOpen(false)}>{t('options.close')}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <HowToDialog open={howTo} onOpenChange={setHowTo} />
+      <OptionsDialog
+        open={optionsOpen}
+        onOpenChange={setOptionsOpen}
+        options={options}
+        onChange={change}
+        onLanguage={chooseLanguage}
+        onSoundTest={() => {
+          audio.unlock();
+          audio.event({ e: 'lock', cup: 0 });
+        }}
+      />
     </>
   );
 }

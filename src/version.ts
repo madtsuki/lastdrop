@@ -1,5 +1,5 @@
 /** Bumped on any change to what `step` computes. Old logs replay only at their version. */
-export const SIM_VERSION = '0.1.0';
+export const SIM_VERSION = '0.2.0';
 
 declare const __BUILD_HASH__: string | undefined;
 

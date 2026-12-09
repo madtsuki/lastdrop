@@ -26,12 +26,15 @@ const STEP_KEYS: Record<string, number> = {
 const JUMP_KEYS: Record<string, number> = { PageUp: PAGE_STEP, PageDown: -PAGE_STEP };
 const LOCK_KEYS = new Set(['Enter', 'Space']);
 
-function isFormControl(target: EventTarget | null): boolean {
-  return (
-    target instanceof HTMLElement &&
-    target.closest('input, select, textarea, button, [role="combobox"], [role="dialog"]') !== null
-  );
+function inside(target: EventTarget | null, selector: string): boolean {
+  return target instanceof HTMLElement && target.closest(selector) !== null;
 }
+
+/** A place that takes typing or its own arrow keys: the level must not move under it. */
+const TEXT_CONTROLS =
+  'input, select, textarea, [role="combobox"], [role="dialog"], [role="radiogroup"]';
+/** A focused control that Enter or Space already presses. */
+const PRESSABLE = 'button, a, [role="button"]';
 
 export class LevelInput {
   /** The level being held, in millilitres. Fractions are kept so a slow drag still adds up. */
@@ -41,6 +44,8 @@ export class LevelInput {
   private enabled = false;
   private lockPending = false;
   private dragging = false;
+  private dragPointer = -1;
+  private padLockHeld = false;
   private lastY = 0;
   private readonly heldKeys = new Map<string, number>();
   private readonly detach: Array<() => void> = [];
@@ -57,27 +62,31 @@ export class LevelInput {
       this.detach.push(() => node.removeEventListener(type, handler as EventListener, options));
     };
     listen<PointerEvent>(area, 'pointerdown', (event) => {
-      if (!this.enabled || isFormControl(event.target)) {
+      // one finger or the main button drags; anything else is ignored
+      if (!this.enabled || this.dragging || !event.isPrimary || event.button !== 0) {
         return;
       }
       this.dragging = true;
+      this.dragPointer = event.pointerId;
       this.lastY = event.clientY;
       area.setPointerCapture(event.pointerId);
       event.preventDefault();
     });
     listen<PointerEvent>(area, 'pointermove', (event) => {
-      if (!this.dragging || !this.enabled) {
+      if (!this.dragging || !this.enabled || event.pointerId !== this.dragPointer) {
         return;
       }
       const span = Math.max(MIN_DRAG_SPAN_PX, area.clientHeight * DRAG_SPAN);
       this.nudge(((this.lastY - event.clientY) / span) * this.cupLevel);
       this.lastY = event.clientY;
     });
-    const endDrag = (): void => {
-      this.dragging = false;
+    const endDrag = (event: PointerEvent): void => {
+      if (event.pointerId === this.dragPointer) {
+        this.dragging = false;
+      }
     };
-    listen(area, 'pointerup', endDrag);
-    listen(area, 'pointercancel', endDrag);
+    listen<PointerEvent>(area, 'pointerup', endDrag);
+    listen<PointerEvent>(area, 'pointercancel', endDrag);
     listen<WheelEvent>(
       area,
       'wheel',
@@ -157,7 +166,8 @@ export class LevelInput {
   }
 
   private onKeyDown(event: KeyboardEvent): void {
-    if (!this.enabled || isFormControl(event.target)) {
+    const modified = event.metaKey || event.ctrlKey || event.altKey;
+    if (!this.enabled || modified || inside(event.target, TEXT_CONTROLS)) {
       return;
     }
     const stepSize = STEP_KEYS[event.code];
@@ -171,6 +181,10 @@ export class LevelInput {
     } else if (jump !== undefined) {
       this.nudge(jump);
     } else if (LOCK_KEYS.has(event.code)) {
+      if (inside(event.target, PRESSABLE)) {
+        // the focused button takes the key; it must not also set the flask down
+        return;
+      }
       if (!event.repeat) {
         this.lockPending = true;
       }
@@ -184,6 +198,7 @@ export class LevelInput {
     if (typeof navigator === 'undefined' || typeof navigator.getGamepads !== 'function') {
       return;
     }
+    let lockDown = false;
     for (const pad of navigator.getGamepads()) {
       if (pad === null) {
         continue;
@@ -198,9 +213,12 @@ export class LevelInput {
       if (pad.buttons[13]?.pressed === true) {
         this.nudge(-KEY_RATE);
       }
-      if (pad.buttons[0]?.pressed === true) {
-        this.lockPending = true;
-      }
+      lockDown = lockDown || pad.buttons[0]?.pressed === true;
     }
+    // a press, not a hold: a button still down from the last turn must not set this one down
+    if (lockDown && !this.padLockHeld) {
+      this.lockPending = true;
+    }
+    this.padLockHeld = lockDown;
   }
 }

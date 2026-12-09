@@ -1,5 +1,5 @@
 // What a seat may know. A slot view never holds the other flask's level, the other cup during a
-// pour, or the other seat's glug stream; bots, the client and `match observe --as <slot>` all
+// pour, or the other seat's inputs; bots, the client and `match observe --as <slot>` all
 // read this and nothing else. The god view is the whole state, for debugging only.
 import { maskToText } from './bits.ts';
 import type { GameEvent, Phase, State, WinReason } from './sim.ts';
@@ -59,6 +59,21 @@ export type ViewEvent =
   | { e: 'match_point'; who: 'me' | 'opp' }
   | { e: 'win'; who: 'me' | 'opp'; reason: WinReason; myWins: number; oppWins: number };
 
+/**
+ * The other seat's cup as this seat is shown it: rounded to the grain, but never onto the wrong
+ * side of this seat's own cup, so the number shown cannot contradict who took the round.
+ */
+export function shownPour(theirs: number, mine: number, grain: number): number {
+  const rounded = roundToGrain(theirs, grain);
+  if (theirs > mine && rounded <= mine) {
+    return rounded + grain;
+  }
+  if (theirs < mine && rounded >= mine) {
+    return rounded - grain;
+  }
+  return rounded;
+}
+
 /** Round an amount to the nearest multiple of the grain, halves up. */
 export function roundToGrain(units: number, grain: number): number {
   const shifted = units + (grain >> 1);
@@ -100,7 +115,7 @@ export function viewFor(state: State, world: World, slot: number): SlotView {
     history: state.history.map((record, index) => ({
       round: index + 1,
       mine: record.pours[slot],
-      oppShown: roundToGrain(record.pours[1 - slot], world.revealGrain),
+      oppShown: shownPour(record.pours[1 - slot], record.pours[slot], world.revealGrain),
       winner: outcomeFor(slot, record.winner),
     })),
     winner: state.winner < 0 ? null : state.winner === slot ? 'me' : 'opp',
@@ -136,7 +151,7 @@ export function eventsFor(events: readonly GameEvent[], world: World, slot: numb
           e: 'reveal',
           round: event.round,
           mine: event.pours[slot],
-          oppShown: roundToGrain(event.pours[1 - slot], world.revealGrain),
+          oppShown: shownPour(event.pours[1 - slot], event.pours[slot], world.revealGrain),
           winner: outcomeFor(slot, event.winner),
         });
         break;

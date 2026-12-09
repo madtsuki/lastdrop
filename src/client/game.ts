@@ -49,6 +49,8 @@ export interface GameUi {
   turn: TurnUi | null;
   /** True while a banner can be tapped past. */
   canSkip: boolean;
+  /** What just happened, in words: the table is a canvas, so this is what a screen reader hears. */
+  announce: string;
   handoff: { title: string; sub: string; ready: string } | null;
   result: ResultUi | null;
 }
@@ -79,6 +81,8 @@ const RESULT_MS = 2000;
 const ALERT_MS = 1700;
 const LOW_FLASK_PCT = 15;
 const PUMP_INTERVAL_MS = 200;
+/** How long the table keeps drawing after it last changed, so easing can finish. */
+const SETTLE_MS = 2000;
 const CLOCK_SECONDS = 3;
 /** How long a flask stays tilted after the cup last rose. */
 const TILT_HOLD_TICKS = 10;
@@ -111,12 +115,21 @@ export class Game {
   private readonly setup: GameSetup;
   private facts: [SeatFacts, SeatFacts] = [blankFacts(0), blankFacts(1)];
   private words: SceneWords = { ...BLANK_WORDS };
-  private ui: GameUi = { tip: '', turn: null, canSkip: false, handoff: null, result: null };
+  private ui: GameUi = {
+    tip: '',
+    turn: null,
+    canSkip: false,
+    announce: '',
+    handoff: null,
+    result: null,
+  };
   private recorder: PourRecorder | null = null;
   private lastMask = 0;
   private cancelled = false;
   private lastFrame = 0;
   private frameHandle = 0;
+  private drawnKey = '';
+  private changedAt = 0;
   private skipPause: (() => void) | null = null;
   private handoffDone: (() => void) | null = null;
   private rematchWanted: (() => void) | null = null;
@@ -284,7 +297,19 @@ export class Game {
         if (!sized) {
           renderer.resize(width, height);
         }
-        this.setup.scene.draw(buildScene(this.world, this.facts, this.words), width, height, {
+        // Drawing rebuilds every shape, so a table that has stopped changing stops being drawn:
+        // a result or hand-off screen left open costs nothing.
+        const model = buildScene(this.world, this.facts, this.words);
+        const key = `${width}x${height}x${this.setup.options.textScale}${JSON.stringify(model)}`;
+        if (key !== this.drawnKey) {
+          this.drawnKey = key;
+          this.changedAt = now;
+        }
+        if (now - this.changedAt > SETTLE_MS) {
+          this.frameHandle = requestAnimationFrame(frame);
+          return;
+        }
+        this.setup.scene.draw(model, width, height, {
           deltaSeconds,
           settle: motionReduced(this.setup.options),
           textScale: this.setup.options.textScale,
@@ -346,7 +371,7 @@ export class Game {
       await this.showMatchPoint(update.view, matchPoint.who);
     }
     const win = findEvent(update.events, 'win');
-    if (win !== undefined) {
+    if (win !== undefined && !this.cancelled) {
       this.setup.audio.event(this.setup.mode === 'pass' ? { ...win, who: 'me' } : win);
     }
     return update.view.winner !== null;
@@ -382,6 +407,9 @@ export class Game {
     this.show({ tip: '', turn: null });
     this.setup.audio.drumroll();
     await this.pause(SUSPENSE_MS, false);
+    if (this.cancelled) {
+      return;
+    }
 
     const otherReveal = findEvent(updates[1 - viewer]?.events ?? [], 'reveal');
     const mineShown = shared ? (otherReveal?.oppShown ?? reveal.mine) : reveal.mine;
@@ -390,6 +418,9 @@ export class Game {
       { ...theirs, cup: reveal.oppShown, easeCup: true },
     ];
     await this.pause(FILL_IN_MS, false);
+    if (this.cancelled) {
+      return;
+    }
 
     let banner = t(
       reveal.winner === 'me'
@@ -420,6 +451,7 @@ export class Game {
       roundWinner: reveal.winner === 'opp',
     };
     this.words = { ...this.words, banner, bannerSub: sub };
+    this.show({ announce: `${banner}. ${sub}` });
     this.setup.audio.event(
       shared && reveal.winner === 'opp' ? { ...reveal, winner: 'me' } : reveal,
     );
@@ -447,6 +479,7 @@ export class Game {
         bannerSub: t('alert.matchPointOppSub'),
       };
     }
+    this.show({ announce: `${this.words.banner}. ${this.words.bannerSub}` });
     await this.pause(ALERT_MS, true);
   }
 
@@ -484,7 +517,10 @@ export class Game {
       banner: t('banner.ready', { round: view.round }),
       bannerSub: t('banner.yourTurn'),
     };
-    this.show({ tip: this.tipFor(view) });
+    this.show({
+      tip: this.tipFor(view),
+      announce: `${this.words.banner}. ${this.words.bannerSub}`,
+    });
     this.setup.audio.event({ e: 'round_start', round: view.round });
     await this.pause(INTRO_MS, true);
     this.words = { ...this.words, banner: '', bannerSub: '' };
@@ -635,6 +671,12 @@ export class Game {
       }
       return;
     }
-    this.setup.toast(t(notice === 'rival_left' ? 'online.rivalLeft' : 'online.rivalBack'));
+    const words: Record<Exclude<RefereeNotice, 'rematch_asked'>, StringKey> = {
+      rival_left: 'online.rivalLeft',
+      rival_back: 'online.rivalBack',
+      reconnecting: 'online.reconnecting',
+      reconnected: 'online.reconnected',
+    };
+    this.setup.toast(t(words[notice]));
   }
 }

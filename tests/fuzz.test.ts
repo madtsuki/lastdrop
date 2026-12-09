@@ -19,7 +19,9 @@ test(`fuzz: ${matches} chaos matches end, stay whole numbers and replay`, () => 
     const label = `seed ${seed} table ${table} chaos v ${rival}`;
     let result;
     try {
-      result = runBotMatch(tuning, botsData, table, seed, ['chaos/silver', `${rival}/silver`]);
+      const seats: [string, string] =
+        index % 2 === 0 ? ['chaos/silver', `${rival}/silver`] : [`${rival}/silver`, 'chaos/silver'];
+      result = runBotMatch(tuning, botsData, table, seed, seats);
     } catch (error) {
       assert.fail(`${label}: ${String(error)}`);
     }

@@ -1,2 +1,4 @@
 User-agent: *
 Allow: /
+
+Sitemap: https://lastdrop.madtsuki.com/sitemap.xml

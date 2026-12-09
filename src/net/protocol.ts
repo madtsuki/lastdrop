@@ -10,7 +10,7 @@ export const SOCKET_PATH = '/ws';
 export type ClientMessage =
   | { t: 'create'; table: string; pid: string; sim: string; tuning: string }
   | { t: 'join'; code: string; pid: string; sim: string; tuning: string }
-  | { t: 'pour'; changes: InputChange[] }
+  | { t: 'pour'; round: number; changes: InputChange[] }
   | { t: 'report'; note?: string }
   | { t: 'rematch' };
 

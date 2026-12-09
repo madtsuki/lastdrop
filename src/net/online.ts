@@ -28,9 +28,17 @@ export function defaultSocketUrl(location: { protocol: string; host: string }): 
   return `${scheme}//${location.host}${SOCKET_PATH}`;
 }
 
+/** Refusals that end the session. `rate` and `bad_message` cost one frame, not the room. */
+const FATAL: ReadonlySet<ServerErrorCode> = new Set(['no_room', 'room_full', 'version', 'busy']);
+
+/** Waits between tries to get back into the room: about fifteen seconds in all. */
+const RECONNECT_DELAYS_MS = [500, 1000, 2000, 4000, 4000, 4000];
+
+type Entry = { table: string } | { code: string };
+
 export class OnlineRoom {
   onNotice: ((notice: RefereeNotice) => void) | null = null;
-  /** Called when the server refuses something or the socket closes. */
+  /** Called when the room is lost for good: a refusal that ends it, or no way back in. */
   onFailure: ((failure: OnlineFailure) => void) | null = null;
   info: RoomInfo | null = null;
   private socket: WebSocket | null = null;
@@ -38,51 +46,25 @@ export class OnlineRoom {
   private waiter: ((message: RoundMessage) => void) | null = null;
   private lastLog: string | null = null;
   private lastView: SlotView | null = null;
+  /** The pour sent for the open round, kept so it can be sent again after a reconnect. */
+  private sentPour: Extract<ClientMessage, { t: 'pour' }> | null = null;
+  /** True from getting a seat back until the server has said where the match stands. */
+  private resuming = false;
+  private attempt = 0;
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private closed = false;
 
   constructor(
     private readonly url: string,
     private readonly pid: string,
     private readonly tuningHash: string,
+    private readonly delays: readonly number[] = RECONNECT_DELAYS_MS,
   ) {}
 
   /** Open the socket and create or join a room. Resolves with the room once seated. */
-  enter(request: { table: string } | { code: string }): Promise<RoomInfo> {
+  enter(request: Entry): Promise<RoomInfo> {
     return new Promise((resolve, reject) => {
-      const socket = new WebSocket(this.url);
-      this.socket = socket;
-      let seated = false;
-      socket.addEventListener('open', () => {
-        const common = { pid: this.pid, sim: SIM_VERSION, tuning: this.tuningHash };
-        this.send(
-          'code' in request
-            ? { t: 'join', code: request.code, ...common }
-            : { t: 'create', table: request.table, ...common },
-        );
-      });
-      socket.addEventListener('message', (event) => {
-        const message = JSON.parse(String(event.data)) as ServerMessage;
-        if (message.t === 'room') {
-          seated = true;
-          this.info = { code: message.code, slot: message.slot, table: message.table };
-          resolve(this.info);
-          return;
-        }
-        if (message.t === 'error' && !seated) {
-          reject(new Error(message.code));
-          return;
-        }
-        this.handle(message);
-      });
-      socket.addEventListener('close', () => {
-        if (!seated) {
-          reject(new Error('connection'));
-          return;
-        }
-        if (!this.closed) {
-          this.onFailure?.('connection');
-        }
-      });
+      this.connect(request, resolve, (failure) => reject(new Error(failure)));
     });
   }
 
@@ -92,12 +74,16 @@ export class OnlineRoom {
     if (queued !== undefined) {
       return Promise.resolve(queued);
     }
+    // a waiter outlives a dropped connection: the round it is waiting for arrives on the next one
     return new Promise((resolve) => {
       this.waiter = resolve;
     });
   }
 
   send(message: ClientMessage): void {
+    if (message.t === 'pour') {
+      this.sentPour = message;
+    }
     if (this.socket !== null && this.socket.readyState === WebSocket.OPEN) {
       this.socket.send(JSON.stringify(message));
     }
@@ -111,13 +97,124 @@ export class OnlineRoom {
     return this.lastView?.tick ?? 0;
   }
 
+  /** The round the server last opened for this seat. */
+  get round(): number {
+    return this.lastView?.round ?? 0;
+  }
+
   close(): void {
     this.closed = true;
+    if (this.retryTimer !== null) {
+      clearTimeout(this.retryTimer);
+    }
     this.socket?.close();
+  }
+
+  /**
+   * Open a socket and take a seat. `seated` and `refused` are for the first entry; a reconnect
+   * passes neither and reports through notices and `onFailure`.
+   */
+  private connect(
+    request: Entry,
+    seated: ((info: RoomInfo) => void) | null,
+    refused: ((failure: OnlineFailure) => void) | null,
+  ): void {
+    const socket = new WebSocket(this.url);
+    this.socket = socket;
+    let inSeat = false;
+    socket.addEventListener('open', () => {
+      const common = { pid: this.pid, sim: SIM_VERSION, tuning: this.tuningHash };
+      socket.send(
+        JSON.stringify(
+          'code' in request
+            ? { t: 'join', code: request.code, ...common }
+            : { t: 'create', table: request.table, ...common },
+        ),
+      );
+    });
+    socket.addEventListener('message', (event) => {
+      const message = JSON.parse(String(event.data)) as ServerMessage;
+      if (message.t === 'room') {
+        inSeat = true;
+        this.info = { code: message.code, slot: message.slot, table: message.table };
+        if (seated !== null) {
+          seated(this.info);
+        } else {
+          this.attempt = 0;
+          this.resuming = true;
+          this.onNotice?.('reconnected');
+        }
+        return;
+      }
+      if (message.t === 'error' && !inSeat && FATAL.has(message.code)) {
+        // refused at the door: there is no seat to come back to
+        this.closed = true;
+        socket.close();
+        (refused ?? this.onFailure)?.(message.code);
+        return;
+      }
+      this.handle(message);
+    });
+    socket.addEventListener('close', () => {
+      if (this.closed || socket !== this.socket) {
+        return;
+      }
+      if (this.info === null) {
+        refused?.('connection');
+        return;
+      }
+      this.reconnect();
+    });
+  }
+
+  /** The connection dropped after this device had a seat: try to take the seat back. */
+  private reconnect(): void {
+    const code = this.info?.code;
+    if (code === undefined || this.attempt >= this.delays.length) {
+      this.closed = true;
+      this.onFailure?.('connection');
+      return;
+    }
+    if (this.attempt === 0) {
+      this.onNotice?.('reconnecting');
+    }
+    const delay = this.delays[this.attempt];
+    this.attempt += 1;
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      if (!this.closed) {
+        this.connect({ code }, null, null);
+      }
+    }, delay);
+  }
+
+  /**
+   * After a reconnect the server says again where the match stands. If that is the round this
+   * device was already shown, it is not a new round: the pour is still being made, or was made
+   * and is sent again.
+   */
+  private repeated(message: RoundMessage): boolean {
+    if (!this.resuming) {
+      return false;
+    }
+    this.resuming = false;
+    if (message.t === 'end') {
+      return this.lastLog !== null;
+    }
+    if (this.lastLog !== null || message.view.round !== this.lastView?.round) {
+      return false;
+    }
+    if (this.sentPour !== null && this.sentPour.round === message.view.round) {
+      this.send(this.sentPour);
+    }
+    return true;
   }
 
   private handle(message: ServerMessage): void {
     if (message.t === 'open' || message.t === 'end') {
+      if (this.repeated(message)) {
+        return;
+      }
       this.lastView = message.view;
       this.lastLog = message.t === 'end' ? message.log : null;
       if (this.waiter !== null) {
@@ -130,7 +227,9 @@ export class OnlineRoom {
     } else if (message.t === 'peer') {
       const notices = { left: 'rival_left', back: 'rival_back', rematch: 'rematch_asked' } as const;
       this.onNotice?.(notices[message.state]);
-    } else if (message.t === 'error') {
+    } else if (message.t === 'error' && FATAL.has(message.code)) {
+      this.closed = true;
+      this.socket?.close();
       this.onFailure?.(message.code);
     }
   }
@@ -162,7 +261,7 @@ export class OnlineReferee implements Referee {
   }
 
   submit(_slot: number, changes: InputChange[]): void {
-    this.room.send({ t: 'pour', changes });
+    this.room.send({ t: 'pour', round: this.room.round, changes });
   }
 
   report(): void {

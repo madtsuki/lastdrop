@@ -30,11 +30,18 @@
   "controls": ["mouse", "touch", "keyboard", "gamepad"],
   "links": [
     {
+      "kind": "play",
+      "url": "https://lastdrop.madtsuki.com/"
+    },
+    {
       "kind": "docs",
       "url": "https://github.com/madtsuki/lastdrop/blob/main/docs/GDD.md",
       "label": "Game design doc"
     },
-    { "kind": "issues", "url": "https://github.com/madtsuki/lastdrop/issues" },
+    {
+      "kind": "issues",
+      "url": "https://github.com/madtsuki/lastdrop/issues"
+    },
     {
       "kind": "video",
       "url": "https://youtube.com/shorts/Xw6NrxPNHqo",
@@ -42,10 +49,21 @@
     }
   ],
   "logos": {
-    "icon": { "src": "public/favicon.svg", "alt": "Lastdrop icon", "width": 64, "height": 64 }
+    "icon": {
+      "src": "public/favicon.svg",
+      "alt": "Lastdrop icon",
+      "width": 64,
+      "height": 64
+    }
   },
   "images": [
-    { "kind": "og", "src": "public/og.png", "alt": "Lastdrop", "width": 1200, "height": 630 },
+    {
+      "kind": "og",
+      "src": "public/og.png",
+      "alt": "Lastdrop",
+      "width": 1200,
+      "height": 630
+    },
     {
       "kind": "screenshot",
       "src": "docs/media/pour.png",
@@ -70,9 +88,9 @@
     {
       "kind": "screenshot",
       "src": "docs/media/home.png",
-      "alt": "The home page: ways to play and how a round works",
-      "width": 1200,
-      "height": 1396
+      "alt": "The home page: a pour you can try, ways to play, the rivals and how a round works",
+      "width": 1280,
+      "height": 1971
     }
   ],
   "colors": {
@@ -82,6 +100,10 @@
     "foreground": "#f2ecdc"
   },
   "credits": [
-    { "name": "Dillon Streator", "roles": ["Design", "Code"], "github": "dillonstreator" }
+    {
+      "name": "Dillon Streator",
+      "roles": ["Design", "Code"],
+      "github": "dillonstreator"
+    }
   ]
 }

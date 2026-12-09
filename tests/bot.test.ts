@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createBot } from '../src/ai/bot.ts';
 import { LOCK, makeMask } from '../src/sim/bits.ts';
-import { eventsFor, viewFor } from '../src/sim/observe.ts';
-import { step } from '../src/sim/sim.ts';
+import { eventsFor, viewFor, type SlotView } from '../src/sim/observe.ts';
+import { createState, step } from '../src/sim/sim.ts';
+import { buildWorld } from '../src/sim/world.ts';
 import { balanceRoster, botsData, tuning } from '../tools/data.ts';
 import { runBotMatch } from '../tools/match.ts';
 import { runTournament } from '../tools/tournament.ts';
@@ -107,4 +108,93 @@ test('bots use every verb: set-downs, all-ins and match points all happen', () =
 test('an unknown bot id is refused', () => {
   assert.throws(() => createBot(botsData, 'nobody/silver', 1, 0));
   assert.throws(() => createBot(botsData, 'shark/platinum', 1, 0));
+});
+
+/** A player who knows only a rule of thumb about a bot and pours two grains over it. */
+type Thumb = 'last' | 'recent' | 'average';
+
+function ruleOfThumb(rule: Thumb): (view: SlotView) => number {
+  let round = -1;
+  let level = 0;
+  return (view) => {
+    if (view.phase !== 'pour' || view.me.locked === 1) {
+      return 0;
+    }
+    if (round !== view.round) {
+      round = view.round;
+      const shown = view.history.map((entry) => entry.oppShown);
+      const need = Math.max(1, view.table.winsToWin - view.me.wins);
+      let guess = Math.trunc(view.me.flask / need);
+      if (shown.length > 0) {
+        const total = shown.reduce((sum, amount) => sum + amount, 0);
+        const reads: Record<Thumb, number> = {
+          last: shown[shown.length - 1],
+          recent: Math.max(...shown.slice(-2)),
+          average: Math.trunc(total / shown.length),
+        };
+        guess = reads[rule] + 2 * view.revealGrain;
+      }
+      // never the last step in the flask: going dry is how this player would lose
+      const most = Math.min(view.table.cupUnits, view.me.flask - view.levelUnits);
+      level = Math.max(0, Math.trunc(Math.min(guess, most) / view.levelUnits));
+    }
+    return makeMask(level, LOCK);
+  };
+}
+
+function thumbWinRate(table: string, botId: string, rule: Thumb, matches: number): number {
+  const tableWorld = buildWorld(tuning, table);
+  let wins = 0;
+  for (let seed = 1; seed <= matches; seed++) {
+    const slot = seed % 2;
+    const bot = createBot(botsData, botId, seed, 1 - slot);
+    const player = ruleOfThumb(rule);
+    const state = createState(seed, tableWorld);
+    while (state.phase !== 'over') {
+      const mine = player(viewFor(state, tableWorld, slot));
+      const theirs = bot.act(viewFor(state, tableWorld, 1 - slot));
+      step(state, slot === 0 ? [mine, theirs] : [theirs, mine], tableWorld);
+    }
+    wins += state.winner === slot ? 1 : 0;
+  }
+  return wins / matches;
+}
+
+// Before bots drew their margins and played against type, "two grains over its last pour" beat
+// seven of the nine gold bots more than 97 times in 100. The limits here are what the bots hold
+// to now, with room for the noise of 120 matches: 0.78 on Counter and Cellar, and 0.86 on Shot,
+// where three wins decide a match and one read goes a long way.
+const THUMB_LIMIT: Record<string, number> = { counter: 0.78, cellar: 0.78, shot: 0.86 };
+
+for (const table of Object.keys(THUMB_LIMIT)) {
+  test(`no gold bot on ${table} falls to a rule of thumb`, () => {
+    for (const personality of botsData.personalities.filter((entry) => entry.inBalance)) {
+      for (const rule of ['last', 'recent', 'average'] as const) {
+        const rate = thumbWinRate(table, `${personality.id}/gold`, rule, 120);
+        assert.ok(
+          rate <= THUMB_LIMIT[table],
+          `${personality.id} on ${table} loses ${rate} to "top its ${rule} pour"`,
+        );
+      }
+    }
+  });
+}
+
+test('a bot does not pour the same thing twice in the same spot', () => {
+  // the same view, two seeds: a plan that came only from the view would match every time
+  const different = botsData.personalities
+    .filter((entry) => entry.inBalance)
+    .filter((personality) => {
+      const pours = new Set<number>();
+      for (let seed = 1; seed <= 12; seed++) {
+        const { state, world: tableWorld } = atPour(1);
+        const bot = createBot(botsData, `${personality.id}/gold`, seed, 0);
+        while (state.phase === 'pour' && state.round === 1) {
+          step(state, [bot.act(viewFor(state, tableWorld, 0)), makeMask(0, LOCK)], tableWorld);
+        }
+        pours.add(state.history[0].pours[0]);
+      }
+      return pours.size >= 4;
+    });
+  assert.equal(different.length, botsData.personalities.filter((entry) => entry.inBalance).length);
 });

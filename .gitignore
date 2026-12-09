@@ -9,3 +9,6 @@ logs/
 CLAUDE.md
 .claude/
 .cursor/
+# this repo installs with npm; a stray pnpm lockfile is never committed
+pnpm-lock.yaml
+pnpm-workspace.yaml

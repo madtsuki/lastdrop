@@ -66,13 +66,13 @@ Two seats, one role. A seat is told apart by colour and by emblem, never by colo
 
 ## 3. Win conditions
 
-| Win     | Rule                                                                                                                                           | Feels like                            |
-| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
-| Score   | First to `winsToWin` rounds                                                                                                                    | Out-reading the other player          |
-| Drought | One flask is dry and the other is not: the wet seat wins, unless the dry seat's lead is larger than the rounds left. Both dry: most rounds won | Being bled dry, or bleeding them      |
-| Cap     | `maxRounds` played: most rounds won                                                                                                            | A long cagey match going the distance |
-| Reserve | Level on rounds at a drought or the cap: the fuller flask wins                                                                                 | Thrift paying off                     |
-| Coin    | Level on rounds and on flasks: the seeded tie-break coin                                                                                       | Rare by design (target under 2%)      |
+| Win     | Rule                                                                                                                                                                                                                                                              | Feels like                            |
+| ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| Score   | First to `winsToWin` rounds                                                                                                                                                                                                                                       | Out-reading the other player          |
+| Drought | One flask is dry and the other is not: the wet seat is credited one round for each millilitre it still has, up to the rounds left and the wins it needs; most rounds then wins, level goes to a flask with something left, then a coin. Both dry: most rounds won | Being bled dry, or bleeding them      |
+| Cap     | `maxRounds` played: most rounds won                                                                                                                                                                                                                               | A long cagey match going the distance |
+| Reserve | Level on rounds at a drought or the cap: the fuller flask wins                                                                                                                                                                                                    | Thrift paying off                     |
+| Coin    | Level on rounds and on flasks: the seeded tie-break coin                                                                                                                                                                                                          | Rare by design (target under 2%)      |
 
 **Time limit and tie-break**: every round ends by itself when the pour window closes
 (`pourWindowTicks`, 12 s), with the cups as they stand, so a match cannot stall. A match cannot
@@ -107,7 +107,7 @@ symmetric by construction.
 | Map     | Signature                              | Lean                         | Notes                                        |
 | ------- | -------------------------------------- | ---------------------------- | -------------------------------------------- |
 | Counter | "First to five on a litre"             | Score, with drought in reach | 1000 ml flask, 300 ml cup, 5 wins, 12 rounds |
-| Shot    | "Three rounds, no time to be clever"   | Score                        | 600 ml flask, 250 ml cup, 3 wins, 7 rounds   |
+| Shot    | "Three rounds, no time to be clever"   | Score                        | 500 ml flask, 250 ml cup, 3 wins, 7 rounds   |
 | Cellar  | "The long one: seven, and it gets dry" | Drought and cap matter more  | 1500 ml flask, 300 ml cup, 7 wins, 16 rounds |
 
 Map checks: each table has a golden replay, and the goldens between them end every way a match
@@ -253,11 +253,26 @@ and one `Authority` holding the only full sim and the only log.
 - **Hostile input.** Every frame is checked against a zod schema and refused with
   `bad_message`; frames over 64 KB close the socket; rate limits per connection and per address;
   connection and room caps; a heartbeat; addresses are never logged.
-- **Liveness.** A dropped player may resume their seat by device id; until then their rounds are
-  zero-filled and the other player is told. The turn clock follows wall time, not frames, so a
-  hidden tab still hands its round in.
+- **Liveness.** A dropped player's client tries for about fifteen seconds to take its seat back
+  by device id, and sends its pour again if the round is still open; the other player is told. A
+  round has one end time, set when it opens and never moved (the pour window plus
+  `ROUND_EXTRA_MS`, 9 s: up to 6.2 s of reveal, alert and intro on the client, the rest for the
+  network). At that time any seat that has not poured is zero-filled; a seat with no connection
+  is zero-filled after `LEAVER_GRACE_MS` (8 s). A `pour` names its round, and one for a round
+  already played is refused. The turn clock follows wall time, not frames, so a hidden tab still
+  hands its round in.
+- **Limits.** Frames are limited per connection and per address, and a connection that keeps
+  hitting the limit is closed. Behind a proxy (`TRUST_PROXY=1`) the address is the last
+  `X-Forwarded-For` entry, the one the proxy wrote. A socket that takes no seat in 15 s is closed;
+  a room with no match in play and nothing happening for 10 minutes is removed; a room plays at
+  most 50 matches.
 - **Logs.** The server gzips each finished match to `logs/matches/` and each report to
-  `logs/reports/`, pruned after 30 days. Both seats receive the same log at the end.
+  `logs/reports/`, pruned after 30 days. Both seats receive the same log at the end, without
+  either player's device id or any report note.
+- **The log after a match shows the rival's exact pours. This is kept on purpose.** A log with one
+  seat's inputs removed cannot be replayed or verified, and the point of the log is that either
+  player can check the result; the rounding at the reveal protects the match while it is being
+  played, and once it is over there is nothing left to protect.
 - **Versions.** A client whose sim version or tuning hash differs is refused (`version`).
 - **Tests.** `tests/server.test.ts`, `tests/authority.test.ts`.
 
@@ -278,3 +293,47 @@ no seasons.
 Not decided. The build is a static site plus one Node process, so any web host will do. The
 pitch, comparables, capsule and clip tests, and a business model beyond "free, nothing sold" are
 Gate 1 items still open (`docs/CHECKLIST.md`, `docs/DECISION.md`).
+
+### After the audit (sim 0.2.0)
+
+- Drought no longer assumes the wet seat wins every round left: it is credited only the rounds its
+  flask can pay for. Before, 3 wins against 1 with 1 ml left lost the match for the dry seat.
+- The rival's cup is never shown on the wrong side of your own (12 against 14 used to read "about
+  10" and a loss).
+- Bots keep one step in the flask unless the round would win the match; magpie `capPct` 130 → 100.
+  Silver round robins, 1,215 matches a table: magpie 0.63–0.65 (was 0.74–0.77). Still off: warden
+  0.78–0.79 against a 0.70 target on every table; Shot score share 0.902 (target ≤ 0.9) and
+  first-round correlation 0.659 (target ≤ 0.62).
+- Known and open: every bot but the gambler is a function of what it has been shown, so a player who
+  learns its rule beats it nearly every time. Mixing in randomised margins and bluffs is next.
+
+### Bots that cannot be read (after the audit)
+
+- Each personality is now a leaning, not a rule. Margins over a read are drawn from nothing to
+  twice the personality's (`marginGrains`); every planned pour is stretched or shrunk by up to
+  `wobblePct`; and `bluffPct` of rounds are played against type (a saver pours 110–200% of its
+  share, a spender sits out), never in a round that would hand over the match. The closer's last
+  round is 70–100% of what it has, the warden's token pour is 0–20 ml, and its hold at the door is
+  55–100% of a full denial. All draws come from the bot's own seeded stream.
+- Parameters: miser `sharePct` 75 → 85, wobble 40, bluff 35; warden `capPct` 150 → 110,
+  `marginGrains` 2 → 1; closer bluff 22; magpie bluff 24; rookie `sharePct` 60 → 70; the rest
+  wobble 25–35, bluff 15–20.
+- Rule-of-thumb player (pours two grains over the bot's last, recent or average shown pour), gold
+  bots, 240 matches each: worst case was 0.97–1.00 for seven of nine bots; now 0.71 on Counter
+  (closer), 0.73 on Cellar (metronome), 0.81 on Shot (rookie). `tests/bot.test.ts` holds 0.78,
+  0.78 and 0.86 at 120 matches.
+- Silver round robins, 1,215 matches a table. Best bot: Counter closer 0.63, Shot shark and closer
+  0.65, Cellar closer 0.63 (target 0.70; warden was 0.78–0.79, now 0.51–0.54). Lowest: plunger
+  0.26–0.33. Every target is met on Counter and Cellar.
+- Still off, Shot only: score share 0.916 (target ≤ 0.90) and first-round correlation 0.648
+  (target ≤ 0.62). Bot changes did not move them; a sweep shows a 500 ml Shot flask (now 600 ml)
+  gives 0.899 and 0.614 with every other target met. That is a `data/tuning.json` change and has
+  not been made.
+- Menu threat levels recomputed from the averages: plunger is an easy win, the other eight are fair
+  fights; no bot is above 0.70, so none is rated tough.
+
+### Shot flask 600 → 500 ml
+
+Silver round robins, 1,215 matches a table, after the bot changes above: Shot score share 0.916 →
+0.892 (target ≤ 0.90) and first-round correlation 0.648 → 0.607 (target ≤ 0.62). Every balance
+target is now met on all three tables; best bot 0.629 Counter, 0.646 Shot, 0.625 Cellar.

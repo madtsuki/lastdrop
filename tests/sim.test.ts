@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { shownPour } from '../src/sim/observe.ts';
 import { LOCK, REPORT, VALID_BITS, cutMask, levelOf, makeMask } from '../src/sim/bits.ts';
 import { hashText } from '../src/sim/hash.ts';
 import { rngBelow, rngNext, rngSeed } from '../src/sim/rng.ts';
@@ -228,4 +229,28 @@ test('state stays whole numbers through a long random match', () => {
       assert.ok(Number.isInteger(value) && value >= 0);
     }
   }
+});
+
+test('a dry flask loses only the rounds the other flask can still pay for', () => {
+  const { state, world: tableWorld } = atPour();
+  // seat 0 wins three rounds at the rim and a fourth pour empties it; seat 1 is left with 1 ml
+  playRound(state, tableWorld, [250, 249]);
+  playRound(state, tableWorld, [250, 249]);
+  playRound(state, tableWorld, [250, 249]);
+  playRound(state, tableWorld, [250, 252]);
+  assert.equal(state.phase, 'over');
+  assert.deepEqual([state.players[0].wins, state.players[1].wins], [3, 1]);
+  assert.equal(state.players[1].flask, 100);
+  // one drop buys one more round: 3 against 2, so the dry seat still wins
+  assert.equal(state.winner, 0);
+  assert.equal(state.winReason, 'drought');
+});
+
+test('the other cup is never shown on the wrong side of your own', () => {
+  assert.equal(shownPour(1400, 1200, 1000), 2000);
+  assert.equal(shownPour(400, 0, 1000), 1000);
+  assert.equal(shownPour(1100, 1200, 1000), 1000);
+  assert.equal(shownPour(1900, 2000, 1000), 1000);
+  assert.equal(shownPour(13300, 4000, 1000), 13000);
+  assert.equal(shownPour(1200, 1200, 1000), 1000);
 });

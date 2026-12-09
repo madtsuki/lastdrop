@@ -1,113 +1,103 @@
-// The front page: what the game is, the three ways in, and how a round goes.
-import { Bot, ExternalLink, Globe, Users, type LucideIcon } from 'lucide-react';
+// The front page: a round you can play straight away, the three ways in, the rivals, and how
+// a round goes.
+import { ArrowRight, Bot, ExternalLink, Globe, Users, type LucideIcon } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
+import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 import { SIM_VERSION } from '../version.ts';
-import { INSPIRATION_URL } from './content.ts';
-import { t, type StringKey } from './i18n.ts';
+import { INSPIRATION_URL, rivals } from './content.ts';
+import { HeroDemo } from './HeroDemo.tsx';
+import { t, tId, type StringKey } from './i18n.ts';
+import { RIVAL_ICONS, ThreatBadge } from './RivalPicker.tsx';
+import { Steps } from './Steps.tsx';
 
 export type ModeId = 'bot' | 'pass' | 'online';
 
-const MODES: Array<{ id: ModeId; icon: LucideIcon; title: StringKey; body: StringKey }> = [
-  { id: 'bot', icon: Bot, title: 'menu.playBot', body: 'home.botDesc' },
-  { id: 'pass', icon: Users, title: 'menu.passPlay', body: 'home.passDesc' },
-  { id: 'online', icon: Globe, title: 'menu.online', body: 'home.onlineDesc' },
+const MODES: Array<{
+  id: ModeId;
+  icon: LucideIcon;
+  title: StringKey;
+  body: StringKey;
+  tile: string;
+}> = [
+  {
+    id: 'bot',
+    icon: Bot,
+    title: 'menu.playBot',
+    body: 'home.botDesc',
+    tile: 'bg-tide/20 text-tide',
+  },
+  {
+    id: 'pass',
+    icon: Users,
+    title: 'menu.passPlay',
+    body: 'home.passDesc',
+    tile: 'bg-ember/20 text-ember',
+  },
+  {
+    id: 'online',
+    icon: Globe,
+    title: 'menu.online',
+    body: 'home.onlineDesc',
+    tile: 'bg-foreground/10 text-foreground',
+  },
 ];
 
-const STEPS: Array<{ title: StringKey; body: StringKey }> = [
-  { title: 'home.step1Title', body: 'home.step1Body' },
-  { title: 'home.step2Title', body: 'home.step2Body' },
-  { title: 'home.step3Title', body: 'home.step3Body' },
-];
-
-/** Two cups on a counter, one behind a screen: the whole game in a picture. */
-function HeroArt() {
-  return (
-    <svg viewBox="0 0 420 260" className="w-full max-w-md" aria-hidden>
-      <rect x="10" y="226" width="400" height="12" rx="4" fill="#3a2c20" />
-      <rect x="46" y="70" width="64" height="156" rx="14" fill="#2f6fde" />
-      <rect x="64" y="44" width="28" height="30" rx="5" fill="#1b3f85" />
-      <rect x="46" y="150" width="64" height="76" rx="14" fill="#5aa2ff" opacity="0.55" />
-      <circle cx="78" cy="120" r="13" fill="#f2ecdc" />
-      <path d="M136 120 L148 226 L204 226 L216 120" fill="none" stroke="#dfe9f5" strokeWidth="5" />
-      <path d="M143 170 L149 224 L203 224 L209 170 Z" fill="#5aa2ff" />
-      <rect
-        x="232"
-        y="96"
-        width="96"
-        height="130"
-        rx="10"
-        fill="#24344f"
-        stroke="#3d5378"
-        strokeWidth="4"
-      />
-      <path
-        d="M268 142a13 13 0 1 1 18 12c-5 3-6 6-6 12m0 14v2"
-        fill="none"
-        stroke="#9fb0c8"
-        strokeWidth="7"
-        strokeLinecap="round"
-      />
-      <rect x="342" y="70" width="64" height="156" rx="14" fill="#ffb347" />
-      <rect x="360" y="44" width="28" height="30" rx="5" fill="#a8641a" />
-      <path d="M374 104 L390 134 L358 134 Z" fill="#f2ecdc" />
-    </svg>
-  );
-}
-
-export function Home(props: { onMode(mode: ModeId): void; onHowTo(): void }) {
+export function Home(props: { onMode(mode: ModeId): void; onRival(id: string): void }) {
   return (
     <>
-      <section className="grid items-center gap-8 py-8 md:grid-cols-2 md:py-16">
-        <div className="grid gap-5">
-          <h1 className="text-4xl leading-tight font-bold tracking-tight text-balance md:text-5xl">
-            {t('home.title')}
-          </h1>
-          <p className="text-lg text-muted-foreground text-pretty">{t('home.sub')}</p>
+      <section className="grid items-center gap-10 py-8 md:grid-cols-[1.1fr_1fr] md:py-14">
+        <div className="grid gap-6">
+          <Badge variant="outline" className="h-7 px-3 text-sm">
+            {t('home.kicker')}
+          </Badge>
+          <h1 className="display text-5xl sm:text-6xl">{t('home.title')}</h1>
+          <p className="max-w-prose text-lg text-muted-foreground text-pretty">{t('home.sub')}</p>
           <div className="flex flex-wrap gap-3">
-            <Button className="h-12 px-6 text-base" onClick={() => props.onMode('bot')}>
-              <Bot data-icon="inline-start" aria-hidden />
+            <Button className="cta h-14 px-7 text-lg" onClick={() => props.onMode('bot')}>
+              <Bot data-icon="inline-start" className="size-5" aria-hidden />
               {t('menu.playBot')}
             </Button>
-            <Button variant="outline" className="h-12 px-6 text-base" onClick={props.onHowTo}>
-              {t('menu.howTo')}
+            <Button
+              variant="outline"
+              className="h-14 px-6 text-lg"
+              onClick={() => props.onMode('online')}
+            >
+              <Globe data-icon="inline-start" className="size-5" aria-hidden />
+              {t('home.playFriend')}
             </Button>
           </div>
-          <p className="text-sm text-muted-foreground">{t('home.facts')}</p>
         </div>
-        <div className="flex justify-center">
-          <HeroArt />
+        <div className="flex justify-center md:justify-end">
+          <HeroDemo onPlay={() => props.onMode('bot')} />
         </div>
       </section>
 
-      <section aria-labelledby="modes-title" className="grid gap-4 py-6">
-        <h2 id="modes-title" className="text-2xl font-semibold">
+      <section aria-labelledby="modes-title" className="grid gap-5 py-8">
+        <h2 id="modes-title" className="display text-3xl sm:text-4xl">
           {t('home.modes')}
         </h2>
         <div className="grid gap-4 md:grid-cols-3">
           {MODES.map((mode) => (
-            <Card key={mode.id}>
+            <Card key={mode.id} className="lift">
               <CardHeader>
-                <mode.icon className="size-7 text-primary" aria-hidden />
-                <CardTitle className="text-lg">{t(mode.title)}</CardTitle>
+                <span
+                  className={`flex size-14 items-center justify-center rounded-2xl ${mode.tile}`}
+                >
+                  <mode.icon className="size-7" aria-hidden />
+                </span>
+                <CardTitle className="font-display text-xl">{t(mode.title)}</CardTitle>
                 <CardDescription className="text-sm">{t(mode.body)}</CardDescription>
               </CardHeader>
               <CardFooter className="mt-auto">
                 <Button
                   variant={mode.id === 'bot' ? 'default' : 'secondary'}
-                  className="h-10 w-full"
+                  className="h-11 w-full text-base"
                   onClick={() => props.onMode(mode.id)}
                 >
                   {t(mode.title)}
+                  <ArrowRight data-icon="inline-end" aria-hidden />
                 </Button>
               </CardFooter>
             </Card>
@@ -115,29 +105,40 @@ export function Home(props: { onMode(mode: ModeId): void; onHowTo(): void }) {
         </div>
       </section>
 
-      <section aria-labelledby="how-title" className="grid gap-4 py-6">
-        <h2 id="how-title" className="text-2xl font-semibold">
+      <section aria-labelledby="rivals-title" className="grid gap-5 py-8">
+        <div className="grid gap-1">
+          <h2 id="rivals-title" className="display text-3xl sm:text-4xl">
+            {t('home.rivalsTitle')}
+          </h2>
+          <p className="text-muted-foreground">{t('home.rivalsSub')}</p>
+        </div>
+        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-9">
+          {rivals.map((rival) => {
+            const Icon = RIVAL_ICONS[rival.id];
+            return (
+              <li key={rival.id}>
+                <Button
+                  variant="outline"
+                  className="lift h-auto w-full flex-col gap-2 p-3 whitespace-normal"
+                  onClick={() => props.onRival(rival.id)}
+                >
+                  <span className="flex size-12 items-center justify-center rounded-full bg-primary/15 text-primary">
+                    <Icon className="size-6" aria-hidden />
+                  </span>
+                  <span className="font-display text-base font-bold">{tId('bot', rival.id)}</span>
+                  <ThreatBadge threat={rival.threat} />
+                </Button>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
+      <section aria-labelledby="how-title" className="grid gap-5 py-8">
+        <h2 id="how-title" className="display text-3xl sm:text-4xl">
           {t('home.howTitle')}
         </h2>
-        <ol className="grid gap-4 md:grid-cols-3">
-          {STEPS.map((step, index) => (
-            <li key={step.title}>
-              <Card className="h-full">
-                <CardHeader>
-                  <Badge className="size-7 rounded-full text-sm">{index + 1}</Badge>
-                  <CardTitle className="text-lg">{t(step.title)}</CardTitle>
-                </CardHeader>
-                <CardContent className="text-sm text-muted-foreground">{t(step.body)}</CardContent>
-              </Card>
-            </li>
-          ))}
-        </ol>
-        <Card className="bg-primary/10 ring-primary/30">
-          <CardHeader>
-            <CardTitle className="text-lg">{t('home.catchTitle')}</CardTitle>
-          </CardHeader>
-          <CardContent className="text-base">{t('home.catchBody')}</CardContent>
-        </Card>
+        <Steps />
       </section>
 
       <Separator className="mt-6" />

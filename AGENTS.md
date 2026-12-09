@@ -177,20 +177,20 @@ AGENTS.md  docs/  data/  src/{sim,net,input,render,audio,ai,client}/  src/compon
 tools/  tests/ (tests/golden/ holds the replays)  apps/server/  .changeset/  .agents/
 ```
 
-| Task                                | Command                                                             |
-| ----------------------------------- | ------------------------------------------------------------------- |
-| Run the game                        | `npm run dev` (port 5310); `npm run server` for rooms (3210)        |
-| Tests                               | `npm test`; `npm run test:browser`; `npm run test:fuzz`             |
-| Typecheck                           | `npm run typecheck`                                                 |
-| Format / format check               | `npm run format` / `npm run format:check`                           |
-| Agent CLI                           | `npm run cli -- help`                                               |
-| MCP server                          | `npm run mcp`                                                       |
-| Tournament                          | `npm run cli -- bots tournament --table counter --games 30`         |
-| Sweep                               | `npm run cli -- tune sweep --param pourWindowTicks --range 480,720` |
-| Determinism spike                   | `npm run spike`                                                     |
-| Re-baseline goldens (with a reason) | `npm run golden:rebaseline -- --reason "why the sim changed"`       |
-| Regenerate the pseudo-locale        | `npm run strings:pseudo`                                            |
-| Changeset                           | `npm run changeset`                                                 |
+| Task                                | Command                                                                       |
+| ----------------------------------- | ----------------------------------------------------------------------------- |
+| Run the game                        | `npm run dev` (port 5310); `npm run server` for rooms (3210)                  |
+| Tests                               | `npm test`; `npm run test:browser`; `npm run test:fuzz`                       |
+| Typecheck                           | `npm run typecheck`                                                           |
+| Format / format check               | `npm run format` / `npm run format:check`                                     |
+| Agent CLI                           | `npm run cli -- help`                                                         |
+| MCP server                          | `npm run mcp`                                                                 |
+| Tournament                          | `npm run cli -- bots tournament --table counter --games 30`                   |
+| Sweep                               | `npm run cli -- tune sweep --param tables.counter.flaskUnits --range 480,720` |
+| Determinism spike                   | `npm run spike`                                                               |
+| Re-baseline goldens (with a reason) | `npm run golden:rebaseline -- --reason "why the sim changed"`                 |
+| Regenerate the pseudo-locale        | `npm run strings:pseudo`                                                      |
+| Changeset                           | `npm run changeset`                                                           |
 
 ## 11. Working in this repo
 

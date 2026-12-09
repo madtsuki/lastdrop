@@ -13,30 +13,53 @@
       name="keywords"
       content="pouring game, blind bidding game, bluffing game, two player browser game, play online with a friend"
     />
+    <!-- the two faces the first screen is set in, fetched early so the text does not reflow -->
+    <link
+      rel="preload"
+      as="font"
+      type="font/woff2"
+      crossorigin
+      href="/node_modules/@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-wght-normal.woff2"
+    />
+    <link
+      rel="preload"
+      as="font"
+      type="font/woff2"
+      crossorigin
+      href="/node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2"
+    />
+    <link rel="canonical" href="https://lastdrop.madtsuki.com/" />
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./icon-192.png" />
     <link rel="manifest" href="./site.webmanifest" />
     <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://lastdrop.madtsuki.com/" />
+    <meta property="og:locale" content="en" />
     <meta property="og:site_name" content="Lastdrop" />
     <meta property="og:title" content="Lastdrop: the blind pouring duel" />
     <meta
       property="og:description"
       content="Pour more than your rival. Don't run dry. A free two-player bluffing game in your browser."
     />
-    <meta property="og:image" content="./og.png" />
+    <meta property="og:image" content="https://lastdrop.madtsuki.com/og.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Lastdrop: two flasks, your cup and a hidden cup" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Lastdrop: the blind pouring duel" />
     <meta
       name="twitter:description"
       content="Pour more than your rival. Don't run dry. A free two-player bluffing game in your browser."
     />
-    <meta name="twitter:image" content="./og.png" />
+    <meta name="twitter:image" content="https://lastdrop.madtsuki.com/og.png" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
         "@type": "VideoGame",
         "name": "Lastdrop",
+        "url": "https://lastdrop.madtsuki.com/",
+        "image": "https://lastdrop.madtsuki.com/og.png",
+        "inLanguage": "en",
         "description": "A two-player bluffing game. Each round both players pour in secret from a flask that is never refilled; the fuller cup wins the round, and first to five wins the match.",
         "genre": ["Strategy", "Bluffing", "Party"],
         "gamePlatform": "Web browser",

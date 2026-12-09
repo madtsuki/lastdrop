@@ -2,11 +2,16 @@
 @import 'tw-animate-css';
 @import 'shadcn/tailwind.css';
 @import '@fontsource-variable/geist';
+@import '@fontsource-variable/bricolage-grotesque';
 
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --font-heading: var(--font-sans);
+  --font-heading: var(--font-display);
+  --font-display: 'Bricolage Grotesque Variable', 'Geist Variable', sans-serif;
+  --color-tide: #5aa2ff;
+  --color-ember: #ffb347;
+  --color-counter: #3a2c20;
   --font-sans: 'Geist Variable', sans-serif;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
@@ -88,15 +93,15 @@
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.23 0.03 255);
   --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
+  --popover: oklch(0.23 0.03 255);
   --popover-foreground: oklch(0.985 0 0);
   --primary: oklch(0.74 0.13 232);
   --primary-foreground: oklch(0.17 0.03 250);
-  --secondary: oklch(0.269 0 0);
+  --secondary: oklch(0.3 0.035 255);
   --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
+  --muted: oklch(0.28 0.03 255);
+  --muted-foreground: oklch(0.76 0.03 250);
+  --accent: oklch(0.3 0.035 255);
   --accent-foreground: oklch(0.985 0 0);
   --destructive: oklch(0.704 0.191 22.216);
   --border: oklch(1 0 0 / 10%);
@@ -136,10 +141,87 @@ body,
 
 body {
   overscroll-behavior: none;
-  background-image: radial-gradient(
-    80rem 40rem at 50% -10rem,
-    oklch(0.3 0.08 250 / 0.55),
-    transparent
-  );
+  background-image:
+    radial-gradient(50rem 30rem at 12% -6rem, oklch(0.45 0.16 255 / 0.45), transparent),
+    radial-gradient(44rem 28rem at 92% 4rem, oklch(0.6 0.15 65 / 0.22), transparent);
   background-attachment: fixed;
+}
+
+/* A page title: the display face, tight and heavy. */
+.display {
+  font-family: var(--font-display);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 0.95;
+}
+
+/* The main call to action: big, glowing, and it gives under the thumb. */
+.cta {
+  box-shadow:
+    0 0 0 1px oklch(1 0 0 / 0.12) inset,
+    0 10px 30px -8px oklch(0.74 0.13 232 / 0.6);
+  transition:
+    transform 120ms ease,
+    box-shadow 120ms ease;
+}
+.cta:hover {
+  transform: translateY(-2px);
+}
+.cta:active {
+  transform: translateY(1px) scale(0.98);
+}
+
+/* A card that answers the pointer. */
+.lift {
+  transition:
+    transform 160ms ease,
+    box-shadow 160ms ease;
+}
+.lift:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 18px 40px -18px oklch(0 0 0 / 0.7);
+}
+
+@keyframes nudge-up {
+  0%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.9;
+  }
+  50% {
+    transform: translateY(-10px);
+    opacity: 1;
+  }
+}
+.nudge {
+  animation: nudge-up 1.4s ease-in-out infinite;
+}
+
+@keyframes pop-in {
+  from {
+    transform: scale(0.92);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+.pop {
+  animation: pop-in 260ms cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nudge,
+  .pop {
+    animation: none;
+  }
+  .cta,
+  .lift {
+    transition: none;
+  }
+  .cta:hover,
+  .lift:hover {
+    transform: none;
+  }
 }

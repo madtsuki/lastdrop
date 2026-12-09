@@ -51,13 +51,16 @@ export interface TargetLine {
 /** Play every ordered pairing of the roster `games` times and summarise. */
 export function runTournament(options: TournamentOptions): TournamentReport {
   const results: MatchResult[] = [];
-  let seed = options.seed;
+  const roster = options.roster;
   for (const first of options.roster) {
     for (const second of options.roster) {
       for (let game = 0; game < options.games; game++) {
         const bots: [string, string] = [`${first}/${options.tier}`, `${second}/${options.tier}`];
+        // A v B and B v A share a seed for each game, so the seat is the only thing that changes
+        const low = Math.min(roster.indexOf(first), roster.indexOf(second));
+        const high = Math.max(roster.indexOf(first), roster.indexOf(second));
+        const seed = options.seed + (low * roster.length + high) * options.games + game;
         results.push(runBotMatch(options.tuning, options.botsData, options.table, seed, bots));
-        seed += 1;
       }
     }
   }

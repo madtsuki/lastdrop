@@ -1,4 +1,4 @@
-{"t":"header","v":1,"game":"lastdrop","sim":"0.1.0+dev","tuning":"xxh64:d43c16697bd049a7","table":"counter","seed":15,"transport":"cli","players":[{"slot":0,"kind":"bot","bot":"chaos/silver"},{"slot":1,"kind":"bot","bot":"chaos/silver"}]}
+{"t":"header","v":1,"game":"lastdrop","sim":"0.2.0+dev","tuning":"xxh64:fd7e1319d4b7c211","table":"counter","seed":15,"transport":"cli","players":[{"slot":0,"kind":"bot","bot":"chaos/silver"},{"slot":1,"kind":"bot","bot":"chaos/silver"}]}
 {"t":"ev","tick":29,"e":"round_start","round":1}
 {"t":"input","tick":30,"slot":0,"b":2104}
 {"t":"input","tick":38,"slot":0,"b":1065}

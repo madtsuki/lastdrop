@@ -176,12 +176,23 @@ function checkEnd(state: State, world: World, events: GameEvent[]): boolean {
     return true;
   }
   if (firstDry || secondDry) {
-    // The player with liquid left takes every remaining round with a single drop, so the
-    // result is already known: the dry player wins only if that still leaves them ahead.
+    // One flask is dry, so the rest is known. The player with liquid left takes a round with
+    // each single level step they still have, for as many rounds as are left, and no more.
     const dry = firstDry ? 0 : 1;
     const wet = 1 - dry;
-    const dryStaysAhead = state.players[dry].wins > state.players[wet].wins + roundsLeft;
-    endMatch(state, dryStaysAhead ? dry : wet, 'drought', events);
+    const wetPlayer = state.players[wet];
+    const dropsLeft = Math.trunc(wetPlayer.flask / world.levelUnits);
+    const roundsWon = Math.min(roundsLeft, dropsLeft, target - wetPlayer.wins);
+    const wetWins = wetPlayer.wins + roundsWon;
+    const dryWins = state.players[dry].wins;
+    if (wetWins !== dryWins) {
+      endMatch(state, wetWins > dryWins ? wet : dry, 'drought', events);
+    } else if (dropsLeft > roundsWon) {
+      // level on rounds with something still in one flask: the fuller flask wins
+      endMatch(state, wet, 'reserve', events);
+    } else {
+      endMatch(state, rngBelow(state.tieRng, 2), 'coin', events);
+    }
     return true;
   }
   return false;

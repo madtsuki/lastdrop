@@ -26,6 +26,8 @@ export const clientMessageSchema = z.discriminatedUnion('t', [
   }),
   z.strictObject({
     t: z.literal('pour'),
+    // the round these masks are for: a pour that arrives for a round already played is refused
+    round: z.int().min(1).max(1000),
     changes: z
       .array(
         z.strictObject({ tick: z.int().min(0).max(10_000_000), b: z.int().min(0).max(VALID_BITS) }),

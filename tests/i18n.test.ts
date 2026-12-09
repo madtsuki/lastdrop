@@ -46,7 +46,7 @@ test('every string key used in code exists', () => {
   const used = [...allText.matchAll(/'([a-zA-Z]+\.[a-zA-Z_]+)'/g)]
     .map((match) => match[1])
     .filter((key) =>
-      /^(app|menu|setup|online|hud|scene|banner|alert|result|handoff|tip|howto|options|report|seat|home)\./.test(
+      /^(app|menu|setup|online|hud|scene|banner|alert|result|handoff|tip|howto|options|report|seat|home|demo|quit)\./.test(
         key,
       ),
     );

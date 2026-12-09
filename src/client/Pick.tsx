@@ -18,12 +18,16 @@ export function Pick(props: {
   label: string;
   value: string;
   items: PickItem[];
+  /** True when a visible label sits elsewhere: this one is then for screen readers only. */
+  hideLabel?: boolean;
   onChange(value: string): void;
 }) {
   const id = useId();
   return (
     <div className="grid gap-1.5">
-      <Label htmlFor={id}>{props.label}</Label>
+      <Label htmlFor={id} className={props.hideLabel === true ? 'sr-only' : undefined}>
+        {props.label}
+      </Label>
       <Select
         items={props.items}
         value={props.value}

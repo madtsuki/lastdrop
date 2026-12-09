@@ -12,7 +12,14 @@ export interface SeatUpdate {
   view: SlotView;
 }
 
-export type RefereeNotice = 'rival_left' | 'rival_back' | 'rematch_asked';
+export type RefereeNotice =
+  | 'rival_left'
+  | 'rival_back'
+  | 'rematch_asked'
+  /** This device lost its connection to the room and is trying to get back. */
+  | 'reconnecting'
+  /** This device is back in its seat. */
+  | 'reconnected';
 
 export interface Referee {
   readonly world: World;

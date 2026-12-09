@@ -57,6 +57,9 @@ function optionalNumber(value: string | undefined, name: string): number | undef
 
 /** Run one CLI command and return what it prints. */
 export async function runCli(argv: string[]): Promise<string> {
+  if (argv.includes('--help') || argv.includes('-h')) {
+    return HELP;
+  }
   const { values, positionals } = parseArgs({
     args: argv,
     allowPositionals: true,
@@ -162,8 +165,11 @@ export async function runCli(argv: string[]): Promise<string> {
           seed: optionalNumber(values.seed, '--seed'),
         }).map((row) => ({ value: row.value, missed: row.missed, best: row.report.bots[0] })),
       );
-    default:
+    case 'help':
+    case '':
       return HELP;
+    default:
+      throw new Error(`unknown verb "${[group, verb].join(' ').trim()}"\n${HELP}`);
   }
 }
 

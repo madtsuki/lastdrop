@@ -37,6 +37,9 @@ const palette = {
   })),
 };
 
+/** The smallest a station's labels are drawn, as a share of their designed size (22px → 13px). */
+const MIN_LABEL_SCALE = 0.6;
+
 export interface DrawOptions {
   /** Seconds since the last draw, for tilt and screen easing. */
   deltaSeconds: number;
@@ -364,7 +367,8 @@ export class Scene {
   /** Draw `model` into a `width` x `height` area. */
   draw(model: SceneModel, width: number, height: number, options: DrawOptions): void {
     const portrait = height > width;
-    const headerHeight = HEADER_HEIGHT * Math.min(1, width / 700);
+    // the header gives way on a short screen as well as a narrow one
+    const headerHeight = HEADER_HEIGHT * Math.min(1, width / 700, height / 520);
     const cellWidth = portrait ? width : width / 2;
     const cellHeight = portrait ? (height - headerHeight) / 2 : height - headerHeight;
     const scale = Math.min(cellWidth / STATION_WIDTH, cellHeight / STATION_HEIGHT);
@@ -382,10 +386,15 @@ export class Scene {
         cellX + (cellWidth - STATION_WIDTH * scale) / 2,
         cellY + (cellHeight - STATION_HEIGHT * scale) / 2,
       );
-      station.draw(model.stations[index], model, !portrait && index === 1, options);
+      // labels grow back as the station shrinks, so they stay readable on a small screen
+      const labelScale = options.textScale * Math.max(1, MIN_LABEL_SCALE / scale);
+      station.draw(model.stations[index], model, !portrait && index === 1, {
+        ...options,
+        textScale: labelScale,
+      });
     });
 
-    const textScale = Math.min(1, width / 700) * options.textScale;
+    const textScale = Math.min(1, width / 700, height / 520) * options.textScale;
     this.overlay.clear();
     this.placeHeader(model, width, headerHeight, textScale);
   }

@@ -5,6 +5,8 @@
     "sharePct": "percent of the bot's fair share (flask left / wins still needed) it is willing to pour",
     "marginGrains": "how many reveal grains above its read of the other seat it aims",
     "capPct": "percent of the fair share it will not go above when chasing",
+    "wobblePct": "how far, in percent either way, a planned pour is stretched or shrunk, drawn each round",
+    "bluffPct": "percent of rounds played against type: a saver pours big, a spender sits out",
     "inBalance": "false keeps a bot out of balance statistics (the fuzzer)",
     "targetNoisePct": "tier: how far, in percent, a pour lands from what the bot meant",
     "dragMlPerTick": "tier: how fast the bot moves its cup level, the way a hand drags",
@@ -20,9 +22,11 @@
       "id": "miser",
       "role": "economy",
       "style": "miser",
-      "sharePct": 75,
+      "sharePct": 85,
       "marginGrains": 1,
       "capPct": 100,
+      "wobblePct": 40,
+      "bluffPct": 35,
       "inBalance": true
     },
     {
@@ -32,6 +36,8 @@
       "sharePct": 100,
       "marginGrains": 2,
       "capPct": 160,
+      "wobblePct": 25,
+      "bluffPct": 15,
       "inBalance": true
     },
     {
@@ -41,6 +47,8 @@
       "sharePct": 60,
       "marginGrains": 1,
       "capPct": 100,
+      "wobblePct": 30,
+      "bluffPct": 22,
       "inBalance": true
     },
     {
@@ -50,6 +58,8 @@
       "sharePct": 30,
       "marginGrains": 0,
       "capPct": 100,
+      "wobblePct": 35,
+      "bluffPct": 15,
       "inBalance": true
     },
     {
@@ -59,6 +69,8 @@
       "sharePct": 100,
       "marginGrains": 0,
       "capPct": 100,
+      "wobblePct": 25,
+      "bluffPct": 20,
       "inBalance": true
     },
     {
@@ -66,8 +78,10 @@
       "role": "defender",
       "style": "warden",
       "sharePct": 100,
-      "marginGrains": 2,
-      "capPct": 150,
+      "marginGrains": 1,
+      "capPct": 110,
+      "wobblePct": 25,
+      "bluffPct": 15,
       "inBalance": true
     },
     {
@@ -76,7 +90,9 @@
       "style": "magpie",
       "sharePct": 100,
       "marginGrains": 1,
-      "capPct": 130,
+      "capPct": 100,
+      "wobblePct": 25,
+      "bluffPct": 24,
       "inBalance": true
     },
     {
@@ -86,15 +102,19 @@
       "sharePct": 60,
       "marginGrains": 0,
       "capPct": 100,
+      "wobblePct": 0,
+      "bluffPct": 0,
       "inBalance": true
     },
     {
       "id": "rookie",
       "role": "novice",
       "style": "rookie",
-      "sharePct": 60,
+      "sharePct": 70,
       "marginGrains": 0,
       "capPct": 100,
+      "wobblePct": 0,
+      "bluffPct": 0,
       "inBalance": true
     },
     {
@@ -104,6 +124,8 @@
       "sharePct": 0,
       "marginGrains": 0,
       "capPct": 0,
+      "wobblePct": 0,
+      "bluffPct": 0,
       "inBalance": false
     }
   ],

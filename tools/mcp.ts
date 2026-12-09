@@ -147,7 +147,9 @@ export function createMcpServer(dir: string = DEFAULT_SESSION_DIR): McpServer {
     {
       description: 'Sweep one tuning number over values on matched seeds; lists missed targets.',
       inputSchema: {
-        param: z.string().describe('dotted path in data/tuning.json, for example flow.maxUnits'),
+        param: z
+          .string()
+          .describe('dotted path in data/tuning.json, for example tables.counter.flaskUnits'),
         values: z.array(z.number()).min(1).max(12),
         games: z.number().int().min(1).max(100).optional(),
         table: z.string().optional(),

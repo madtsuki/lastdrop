@@ -71,6 +71,12 @@ export function buildWorld(tuning: Tuning, tableId: string): World {
   if (table === undefined) {
     throw new Error(`unknown table: ${tableId}`);
   }
+  for (const [id, entry] of Object.entries(tuning.tables)) {
+    // a mask carries the level in 10 bits, so every cup has to fit in 1023 steps
+    if (entry.cupUnits > 1023 * tuning.levelUnits || entry.cupUnits % tuning.levelUnits !== 0) {
+      throw new Error(`tuning: table ${id} cup must be a whole number of levels, at most 1023`);
+    }
+  }
   return {
     tableId,
     table: {

@@ -47,7 +47,11 @@ interface Room {
   authority: Authority | null;
   matchNumber: number;
   deadline: NodeJS.Timeout | null;
+  /** Wall-clock time the open round is zero-filled at, whoever is connected. Never extended. */
+  roundEndsAt: number;
   emptyTimer: NodeJS.Timeout | null;
+  /** When something last happened here, for clearing out rooms nobody is playing in. */
+  touchedAt: number;
 }
 
 interface Connection {
@@ -56,6 +60,12 @@ interface Connection {
   room: Room | null;
   slot: number;
   alive: boolean;
+  /** A number of its own, for the per-connection rate limit. */
+  id: string;
+  /** Rate-limit refusals so far. */
+  strikes: number;
+  /** Closes the socket if it has not taken a seat in time. */
+  seatTimer: NodeJS.Timeout | null;
 }
 
 export interface RunningServer {
@@ -72,9 +82,13 @@ function send(socket: WebSocket | null, message: ServerMessage): void {
 function clientAddress(request: IncomingMessage, trustProxy: boolean): string {
   if (trustProxy) {
     const forwarded = request.headers['x-forwarded-for'];
-    const first = (Array.isArray(forwarded) ? forwarded[0] : forwarded)?.split(',')[0]?.trim();
-    if (first !== undefined && first !== '') {
-      return first;
+    // the proxy appends the address it saw; anything to the left of that came from the client
+    const last = (Array.isArray(forwarded) ? forwarded.join(',') : forwarded)
+      ?.split(',')
+      .at(-1)
+      ?.trim();
+    if (last !== undefined && last !== '') {
+      return last;
     }
   }
   return request.socket.remoteAddress ?? 'unknown';
@@ -100,7 +114,15 @@ function pruneLogs(logDir: string, retentionDays: number): void {
 export function startServer(config: ServerConfig = loadConfig()): Promise<RunningServer> {
   const rooms = new Map<string, Room>();
   const connections = new Set<Connection>();
-  const messageLimiter = new RateLimiterMemory({ points: 60, duration: 10 });
+  const messageLimiter = new RateLimiterMemory({
+    points: config.addressMessagesPerTenSeconds,
+    duration: 10,
+  });
+  const connectionLimiter = new RateLimiterMemory({
+    points: config.messagesPerTenSeconds,
+    duration: 10,
+  });
+  let connectionCount = 0;
   const joinLimiter = new RateLimiterMemory({ points: 30, duration: 60 });
   const reportLimiter = new RateLimiterMemory({ points: 3, duration: 60 });
   const serverTuningHash = tuningHash(tuning);
@@ -135,9 +157,34 @@ export function startServer(config: ServerConfig = loadConfig()): Promise<Runnin
     if (room.authority === null) {
       return;
     }
-    const directory = path.join(config.logDir, folder);
-    mkdirSync(directory, { recursive: true });
-    writeFileSync(path.join(directory, name), gzipSync(serializeLog(room.authority.log)));
+    // a full or read-only disk loses a log; it must never take the server down with it
+    try {
+      const directory = path.join(config.logDir, folder);
+      mkdirSync(directory, { recursive: true });
+      const unique = `${Date.now()}-${randomInt(0, 0x10000).toString(16)}-${name}`;
+      writeFileSync(path.join(directory, unique), gzipSync(serializeLog(room.authority.log)));
+    } catch (error) {
+      console.error('log not saved:', error instanceof Error ? error.message : 'unknown');
+    }
+  }
+
+  /**
+   * The log as a client gets it. A pid is what lets a player back into their seat, so the other
+   * player is never sent it; a report's note stays on the server too.
+   */
+  function clientLog(authority: Authority): string {
+    return serializeLog(
+      authority.log.map((record) => {
+        if (record.t === 'header') {
+          return { ...record, players: record.players.map(({ pid: _pid, ...rest }) => rest) };
+        }
+        if (record.t === 'marker') {
+          const { note: _note, ...rest } = record;
+          return rest;
+        }
+        return record;
+      }),
+    );
   }
 
   function clearDeadline(room: Room): void {
@@ -148,39 +195,58 @@ export function startServer(config: ServerConfig = loadConfig()): Promise<Runnin
   }
 
   function roundAllowanceMs(room: Room): number {
+    if (config.roundAllowanceMs !== null) {
+      return config.roundAllowanceMs;
+    }
     const world = room.authority?.world;
     const windowMs = world === undefined ? 0 : (world.pourWindowTicks * 1000) / world.tickHz;
     return windowMs + config.roundExtraMs;
   }
 
-  /** Arm the round's deadline: shorter when a seat that still owes a pour has no connection. */
+  function absent(room: Room, slot: number): boolean {
+    const seat = room.seats[slot];
+    return seat === null || seat.socket === null;
+  }
+
+  /**
+   * Arm the round's timer. The round has one end time, set when it opens and never moved, so
+   * leaving and coming back buys nothing. A seat with no connection gets a shorter grace.
+   */
   function armDeadline(room: Room): void {
     clearDeadline(room);
     const authority = room.authority;
     if (authority === null || authority.over) {
       return;
     }
-    const someoneGone = room.seats.some(
-      (seat, slot) => authority.needs(slot) && (seat === null || seat.socket === null),
-    );
-    const wait = someoneGone ? config.leaverGraceMs : roundAllowanceMs(room);
+    const untilEnd = Math.max(0, room.roundEndsAt - Date.now());
+    const someoneGone = [0, 1].some((slot) => authority.needs(slot) && absent(room, slot));
+    const wait = someoneGone ? Math.min(config.leaverGraceMs, untilEnd) : untilEnd;
     room.deadline = setTimeout(() => onDeadline(room), wait);
   }
 
-  /** A seat that has not poured by the deadline pours nothing: the match never waits forever. */
+  /**
+   * A seat that has not poured in time pours nothing: the match never waits forever. Before the
+   * round's own end, only a seat with no connection is filled in; a player who is still here
+   * keeps the whole window.
+   */
   function onDeadline(room: Room): void {
     room.deadline = null;
     const authority = room.authority;
     if (authority === null || authority.over) {
       return;
     }
+    const roundOver = Date.now() >= room.roundEndsAt;
     for (let slot = 0; slot < 2; slot++) {
-      if (authority.needs(slot)) {
+      if (authority.needs(slot) && (roundOver || absent(room, slot))) {
         authority.marker('timeout', slot);
         authority.submit(slot, []);
       }
     }
-    resolveRound(room);
+    if (authority.ready()) {
+      resolveRound(room);
+    } else {
+      armDeadline(room);
+    }
   }
 
   function sendOpen(room: Room, fresh: boolean, events: ReturnType<Authority['takeResult']>): void {
@@ -197,6 +263,7 @@ export function startServer(config: ServerConfig = loadConfig()): Promise<Runnin
         deadlineMs: roundAllowanceMs(room),
       });
     }
+    room.roundEndsAt = Date.now() + roundAllowanceMs(room);
     armDeadline(room);
   }
 
@@ -211,7 +278,7 @@ export function startServer(config: ServerConfig = loadConfig()): Promise<Runnin
       sendOpen(room, false, result);
       return;
     }
-    const log = serializeLog(authority.log);
+    const log = clientLog(authority);
     for (let slot = 0; slot < 2; slot++) {
       send(room.seats[slot]?.socket ?? null, {
         t: 'end',
@@ -221,6 +288,7 @@ export function startServer(config: ServerConfig = loadConfig()): Promise<Runnin
       });
     }
     saveLog('matches', `${room.code}-m${room.matchNumber}.ndjson.gz`, room);
+    room.touchedAt = Date.now();
   }
 
   function startMatch(room: Room): void {
@@ -231,6 +299,7 @@ export function startServer(config: ServerConfig = loadConfig()): Promise<Runnin
     first.wantsRematch = false;
     second.wantsRematch = false;
     room.matchNumber += 1;
+    room.touchedAt = Date.now();
     room.authority = new Authority({
       world: buildWorld(tuning, room.table),
       seed: randomInt(0, 0x100000000),
@@ -266,6 +335,11 @@ export function startServer(config: ServerConfig = loadConfig()): Promise<Runnin
   function seatConnection(connection: Connection, room: Room, slot: number): void {
     connection.room = room;
     connection.slot = slot;
+    room.touchedAt = Date.now();
+    if (connection.seatTimer !== null) {
+      clearTimeout(connection.seatTimer);
+      connection.seatTimer = null;
+    }
     if (room.emptyTimer !== null) {
       clearTimeout(room.emptyTimer);
       room.emptyTimer = null;
@@ -293,7 +367,9 @@ export function startServer(config: ServerConfig = loadConfig()): Promise<Runnin
       authority: null,
       matchNumber: 0,
       deadline: null,
+      roundEndsAt: 0,
       emptyTimer: null,
+      touchedAt: Date.now(),
     };
     rooms.set(room.code, room);
     seatConnection(connection, room, 0);
@@ -318,7 +394,7 @@ export function startServer(config: ServerConfig = loadConfig()): Promise<Runnin
         t: 'end',
         events: [],
         view: authority.view(slot),
-        log: serializeLog(authority.log),
+        log: clientLog(authority),
       });
       return;
     }
@@ -328,10 +404,10 @@ export function startServer(config: ServerConfig = loadConfig()): Promise<Runnin
         fresh: true,
         events: [],
         view: authority.view(slot),
-        deadlineMs: roundAllowanceMs(room),
+        deadlineMs: Math.max(0, room.roundEndsAt - Date.now()),
       });
-      armDeadline(room);
     }
+    armDeadline(room);
   }
 
   async function onJoin(
@@ -382,6 +458,11 @@ export function startServer(config: ServerConfig = loadConfig()): Promise<Runnin
     if (seat === null || room.authority === null || !room.authority.over) {
       return;
     }
+    room.touchedAt = Date.now();
+    if (room.matchNumber >= config.maxMatchesPerRoom) {
+      refuse(connection, 'rate');
+      return;
+    }
     seat.wantsRematch = true;
     const other = room.seats[1 - connection.slot];
     if (other !== null && other.wantsRematch) {
@@ -392,6 +473,7 @@ export function startServer(config: ServerConfig = loadConfig()): Promise<Runnin
   }
 
   async function onMessage(connection: Connection, text: string): Promise<void> {
+    await connectionLimiter.consume(connection.id);
     await messageLimiter.consume(connection.address);
     const message = parseClientMessage(text);
     if (message === null) {
@@ -412,7 +494,11 @@ export function startServer(config: ServerConfig = loadConfig()): Promise<Runnin
       return;
     }
     if (message.t === 'pour') {
-      const outcome = room.authority?.submit(connection.slot, message.changes);
+      const authority = room.authority;
+      // masks for a round that has already been played (a late or repeated frame) are refused,
+      // so they can never be taken for the round now open
+      const current = authority !== null && authority.view(connection.slot).round === message.round;
+      const outcome = current ? authority.submit(connection.slot, message.changes) : undefined;
       if (outcome === undefined || !outcome.ok) {
         refuse(connection, 'bad_message');
         return;
@@ -427,6 +513,10 @@ export function startServer(config: ServerConfig = loadConfig()): Promise<Runnin
 
   function onClose(connection: Connection): void {
     connections.delete(connection);
+    if (connection.seatTimer !== null) {
+      clearTimeout(connection.seatTimer);
+    }
+    void connectionLimiter.delete(connection.id);
     const room = connection.room;
     if (room === null) {
       return;
@@ -448,17 +538,29 @@ export function startServer(config: ServerConfig = loadConfig()): Promise<Runnin
   }
 
   sockets.on('connection', (socket, request) => {
-    if (connections.size >= config.maxConnections) {
+    const address = clientAddress(request, config.trustProxy);
+    let fromAddress = 0;
+    for (const other of connections) {
+      fromAddress += other.address === address ? 1 : 0;
+    }
+    if (
+      connections.size >= config.maxConnections ||
+      fromAddress >= config.maxConnectionsPerAddress
+    ) {
       send(socket, { t: 'error', code: 'busy' });
       socket.close();
       return;
     }
     const connection: Connection = {
       socket,
-      address: clientAddress(request, config.trustProxy),
+      address,
       room: null,
       slot: -1,
       alive: true,
+      id: String((connectionCount += 1)),
+      strikes: 0,
+      // a socket that never takes a seat is holding a place someone else could use
+      seatTimer: setTimeout(() => socket.close(1008), config.unseatedMs),
     };
     connections.add(connection);
     socket.on('error', () => socket.terminate());
@@ -475,6 +577,12 @@ export function startServer(config: ServerConfig = loadConfig()): Promise<Runnin
       onMessage(connection, data.toString()).catch((error: unknown) => {
         const limited = error !== null && typeof error === 'object' && 'msBeforeNext' in error;
         refuse(connection, limited ? 'rate' : 'bad_message');
+        if (limited) {
+          connection.strikes += 1;
+          if (connection.strikes >= config.rateStrikes) {
+            socket.close(1008);
+          }
+        }
         if (!limited) {
           console.error('handler error:', error instanceof Error ? error.message : 'unknown');
         }
@@ -483,6 +591,25 @@ export function startServer(config: ServerConfig = loadConfig()): Promise<Runnin
   });
   sockets.on('error', () => undefined);
   http.on('clientError', (_error, socket) => socket.destroy());
+
+  /** Remove rooms where no match is being played and nothing has happened for a while. */
+  function sweepRooms(): void {
+    const now = Date.now();
+    for (const room of rooms.values()) {
+      const playing = room.authority !== null && !room.authority.over;
+      if (playing || now - room.touchedAt < config.idleRoomMs) {
+        continue;
+      }
+      clearDeadline(room);
+      if (room.emptyTimer !== null) {
+        clearTimeout(room.emptyTimer);
+      }
+      rooms.delete(room.code);
+      for (const seat of room.seats) {
+        seat?.socket?.close(1000);
+      }
+    }
+  }
 
   const heartbeat = setInterval(() => {
     for (const connection of connections) {
@@ -493,9 +620,17 @@ export function startServer(config: ServerConfig = loadConfig()): Promise<Runnin
       connection.alive = false;
       connection.socket.ping();
     }
+    sweepRooms();
   }, config.heartbeatMs);
-  const pruner = setInterval(() => pruneLogs(config.logDir, config.logRetentionDays), DAY_MS);
-  pruneLogs(config.logDir, config.logRetentionDays);
+  const prune = (): void => {
+    try {
+      pruneLogs(config.logDir, config.logRetentionDays);
+    } catch (error) {
+      console.error('logs not pruned:', error instanceof Error ? error.message : 'unknown');
+    }
+  };
+  const pruner = setInterval(prune, DAY_MS);
+  prune();
 
   function close(): Promise<void> {
     clearInterval(heartbeat);
@@ -508,6 +643,9 @@ export function startServer(config: ServerConfig = loadConfig()): Promise<Runnin
     }
     rooms.clear();
     for (const connection of connections) {
+      if (connection.seatTimer !== null) {
+        clearTimeout(connection.seatTimer);
+      }
       connection.socket.terminate();
     }
     return new Promise((resolve) => {

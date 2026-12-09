@@ -3,7 +3,6 @@
 // header or a log. The lookup, plural forms and fallback are i18next's.
 import i18next from 'i18next';
 import LanguageDetector from 'i18next-browser-languagedetector';
-import pseudo from '../../data/strings/en-XA.json' with { type: 'json' };
 import en from '../../data/strings/en.json' with { type: 'json' };
 import shipped from '../../data/strings/locales.json' with { type: 'json' };
 
@@ -40,7 +39,6 @@ void i18n.init({
   initAsync: false,
   resources: {
     [SOURCE_LOCALE]: { translation: en },
-    [PSEUDO_LOCALE]: { translation: pseudo },
   },
   ...(inBrowser ? {} : { lng: SOURCE_LOCALE }),
   fallbackLng: SOURCE_LOCALE,
@@ -56,6 +54,16 @@ void i18n.init({
     caches: [],
   },
 });
+
+// The generated test language ships only in development: a real build never carries it.
+if (import.meta.env?.DEV === true) {
+  void import('../../data/strings/en-XA.json').then((pseudo) => {
+    i18n.addResourceBundle(PSEUDO_LOCALE, 'translation', pseudo.default);
+    if (i18n.language === PSEUDO_LOCALE) {
+      void i18n.changeLanguage(PSEUDO_LOCALE);
+    }
+  });
+}
 
 /** The text for a key in the current language. `count` among the values picks the plural. */
 export function t(key: StringKey, vars?: Vars): string {

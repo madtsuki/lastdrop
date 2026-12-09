@@ -222,13 +222,19 @@ export function matchStep(options: {
   }
   const scripted = new Map<number, Array<[number, number]>>();
   if (options.inputsFile !== undefined) {
-    for (const record of readLog(options.inputsFile)) {
-      if (record.t === 'input' || ('tick' in record && 'slot' in record && 'b' in record)) {
-        const input = record as { tick: number; slot: number; b: number };
-        const list = scripted.get(input.tick) ?? [];
-        list.push([input.slot, input.b]);
-        scripted.set(input.tick, list);
+    const lines = readFileSync(options.inputsFile, 'utf8').split('\n');
+    for (const line of lines.filter((text) => text.trim() !== '')) {
+      const input = JSON.parse(line) as { tick?: unknown; slot?: unknown; b?: unknown };
+      if (
+        typeof input.tick !== 'number' ||
+        typeof input.slot !== 'number' ||
+        typeof input.b !== 'number'
+      ) {
+        throw new Error('--inputs lines must be {"tick":N,"slot":0|1,"b":MASK}');
       }
+      const list = scripted.get(input.tick) ?? [];
+      list.push([input.slot, input.b]);
+      scripted.set(input.tick, list);
     }
   }
   const masks: [number, number] = [cursor.masks[0], cursor.masks[1]];
@@ -242,6 +248,11 @@ export function matchStep(options: {
     }
     for (const event of advance(match, masks)) {
       events.push({ tick, ...event });
+      if (event.e === 'reveal') {
+        // an act lasts one round: a held LOCK must not commit the next cup too
+        masks[0] = 0;
+        masks[1] = 0;
+      }
     }
   }
   saveSession(dir, match, masks);

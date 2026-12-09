@@ -41,20 +41,15 @@ export const GOLDENS: Array<{ name: string; table: string; seed: number; bots: [
       seed: 15,
       bots: ['chaos/silver', 'chaos/silver'],
     },
-    { name: 'counter-drought', table: 'counter', seed: 20, bots: ['shark/silver', 'shark/silver'] },
     {
-      name: 'counter-coin',
+      name: 'counter-drought',
       table: 'counter',
-      seed: 22,
-      bots: ['metronome/silver', 'metronome/silver'],
+      seed: 20,
+      bots: ['miser/silver', 'metronome/silver'],
     },
-    {
-      name: 'counter-reserve',
-      table: 'counter',
-      seed: 25,
-      bots: ['plunger/silver', 'plunger/silver'],
-    },
-    { name: 'counter-cap', table: 'counter', seed: 20, bots: ['warden/silver', 'warden/silver'] },
+    { name: 'counter-coin', table: 'counter', seed: 26, bots: ['plunger/silver', 'rookie/silver'] },
+    { name: 'counter-reserve', table: 'counter', seed: 21, bots: ['miser/silver', 'miser/silver'] },
+    { name: 'counter-cap', table: 'counter', seed: 30, bots: ['plunger/silver', 'plunger/silver'] },
   ];
 
 const { values } = parseArgs({ options: { reason: { type: 'string' } } });

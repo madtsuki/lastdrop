@@ -7,3 +7,5 @@ CHANGELOG.md
 .changeset/*.md
 data/strings/en-XA.json
 logs
+pnpm-lock.yaml
+pnpm-workspace.yaml
