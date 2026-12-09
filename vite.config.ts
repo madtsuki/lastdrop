@@ -5,6 +5,10 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
 function gitHash(): string {
+  // a Docker build has no .git: CI passes the commit in
+  if (process.env.GIT_COMMIT) {
+    return process.env.GIT_COMMIT.slice(0, 7);
+  }
   try {
     return execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] })
       .toString()

@@ -28,6 +28,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --no-audit --no-fund
+      # `replay render` draws frames in headless Chromium, and its tests run in this job
+      - run: npx playwright install --with-deps chromium
       - run: scripts/check-agent-files.sh
       - run: npm run typecheck
       - run: npm run build # the client bundles

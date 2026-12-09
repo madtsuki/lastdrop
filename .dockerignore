@@ -1,0 +1,11 @@
+node_modules
+dist
+build
+logs
+.git
+.github
+docs
+tests
+*.log
+Dockerfile
+.dockerignore

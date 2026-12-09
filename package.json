@@ -6,10 +6,12 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:server": "node tools/build-server.mjs",
     "preview": "vite preview",
     "cli": "tsx tools/cli.ts",
     "mcp": "tsx tools/mcp.ts",
     "server": "tsx apps/server/server.ts",
+    "start": "node build/server.mjs",
     "spike": "tsx tools/spike.ts",
     "test": "tsx --test tests/*.test.ts",
     "test:browser": "tsx tools/browser-golden.ts",
@@ -19,7 +21,9 @@
     "golden:rebaseline": "tsx tools/rebaseline-golden.ts",
     "changeset": "changeset",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "release:version": "changeset version && npm install --package-lock-only --no-audit --no-fund",
+    "release:tag": "sh scripts/release-tag.sh"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

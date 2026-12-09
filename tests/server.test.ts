@@ -506,6 +506,11 @@ test('the client gives up when there is no way back, and says so once', async ()
   room.onFailure = (code) => failures.push(code);
   await room.enter({ table: 'shot' });
   await own.close();
-  await wait(600);
+  // how long two refused connections take depends on the machine, so wait for the report itself
+  for (let waited = 0; failures.length === 0 && waited < 10_000; waited += 50) {
+    await wait(50);
+  }
+  // and a little longer, to see that it is said only once
+  await wait(300);
   assert.deepEqual(failures, ['connection']);
 });

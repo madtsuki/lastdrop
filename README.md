@@ -29,6 +29,23 @@ npm run server    # the room server on :3210, for online play (the dev server pr
 `npm run build` writes `dist/`; `npm run server` then serves the built game and the rooms from one
 port.
 
+### Docker
+
+One image holds the built game and the room server, on one port:
+
+```sh
+docker build -t lastdrop .
+docker run -p 3210:3210 -v lastdrop-data:/data lastdrop    # http://localhost:3210
+```
+
+Match logs and reports go to `/data`. Behind a reverse proxy set `TRUST_PROXY=1`.
+
+### Releases
+
+Every player-visible change carries a changeset. On main, the `version` workflow keeps a "Release"
+pull request open; merging it tags `vX.Y.Z`, and the `release` workflow builds the image, smoke-tests
+it, pushes it to `ghcr.io/madtsuki/lastdrop` and writes the GitHub release from `CHANGELOG.md`.
+
 ## Commands
 
 | Command                                                       | What it does                                                                                                             |
