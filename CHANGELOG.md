@@ -1,5 +1,11 @@
 # lastdrop
 
+## 0.5.2
+
+### Patch Changes
+
+- [#15](https://github.com/madtsuki/lastdrop/pull/15) [`f44cc7a`](https://github.com/madtsuki/lastdrop/commit/f44cc7a5b1b06238d2f1684b26c4c5608839ac5f) Thanks [@dillonstreator](https://github.com/dillonstreator)! - One visitor can no longer take every online room: an address may have 8 rooms open at a time. For people who run a server: set `MAX_ROOMS_PER_ADDRESS` to change that, and set `CHALLENGE_PROVIDER` (`turnstile`, `hcaptcha` or `recaptcha`) with `CHALLENGE_SITE_KEY` and `CHALLENGE_SECRET_KEY` to have that provider check that a person is opening each room.
+
 ## 0.5.1
 
 ### Patch Changes
