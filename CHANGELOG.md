@@ -1,5 +1,11 @@
 # lastdrop
 
+## 0.5.1
+
+### Patch Changes
+
+- [#12](https://github.com/madtsuki/lastdrop/pull/12) [`1f1cbca`](https://github.com/madtsuki/lastdrop/commit/1f1cbca0472f77a8c44be81eccb1b228575ceba8) Thanks [@dillonstreator](https://github.com/dillonstreator)! - The version at the bottom of the home page is now the release you are playing (the one in the release notes), not an internal number that rarely changed.
+
 ## 0.5.0
 
 ### Minor Changes
