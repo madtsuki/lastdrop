@@ -1,5 +1,12 @@
 # lastdrop
 
+## 0.4.1
+
+### Patch Changes
+
+- [#6](https://github.com/madtsuki/lastdrop/pull/6) [`2335c08`](https://github.com/madtsuki/lastdrop/commit/2335c08ba960fbffdbcd04a8cd777ea6acbcc51a) Thanks [@dillonstreator](https://github.com/dillonstreator)! - The icon and label in the home page's buttons sit in the middle of the button again; they were
+  pushed to the left.
+
 ## 0.4.0
 
 ### Minor Changes
