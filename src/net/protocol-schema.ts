@@ -5,8 +5,8 @@ import { PID_PATTERN, ROOM_CODE_LENGTH, type ClientMessage } from './protocol.ts
 
 /** The most mask changes one pour may carry; the authority bounds it again against its window. */
 const MAX_CHANGES = 2000;
-/** The challenge provider's own bound on a token. */
-const MAX_CHALLENGE_TOKEN_LENGTH = 2048;
+/** Well past the longest token a challenge provider issues; the kit holds the same bound. */
+const MAX_CHALLENGE_TOKEN_LENGTH = 8192;
 
 const pid = z.string().regex(PID_PATTERN);
 const version = z.string().min(1).max(64);

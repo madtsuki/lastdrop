@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { WebSocket } from 'ws';
 import { loadConfig } from '../apps/server/config.ts';
-import { createChallenge, type Post } from '../apps/server/kit/challenge.ts';
+import { CHALLENGE_PROVIDERS, createChallenge, type Post } from '../apps/server/kit/challenge.ts';
 import { loadKitConfig } from '../apps/server/kit/env.ts';
 import { createLogger } from '../apps/server/kit/log.ts';
 import { startServer, type RunningServer } from '../apps/server/server.ts';
@@ -263,35 +263,64 @@ test('draining: a server with nothing in play stops at once', async () => {
   assert.ok(Date.now() - started < 1_000);
 });
 
-test('challenge: off unless both keys are set; then a token is asked about, without the address', async () => {
+test('challenge: off unless a known provider and both keys are set', async () => {
   const log = await createLogger(loadKitConfig({}, DEFAULTS));
-  const sent: { url: string; body: Record<string, string> }[] = [];
-  let answer: () => Response = () => Response.json({ success: true });
-  const post: Post = (url, init) => {
-    sent.push({ url, body: JSON.parse(String(init.body)) as Record<string, string> });
-    return Promise.resolve(answer());
+  const sent: string[] = [];
+  const post: Post = (url) => {
+    sent.push(url);
+    return Promise.resolve(Response.json({ success: false }));
   };
-  for (const env of [{}, { TURNSTILE_SITE_KEY: 'site' }, { TURNSTILE_SECRET_KEY: 'secret' }]) {
+  const keys = { CHALLENGE_SITE_KEY: 'site', CHALLENGE_SECRET_KEY: 'secret' };
+  const halves: NodeJS.ProcessEnv[] = [
+    {},
+    keys,
+    { CHALLENGE_PROVIDER: 'turnstile', CHALLENGE_SITE_KEY: 'site' },
+    { CHALLENGE_PROVIDER: 'turnstile', CHALLENGE_SECRET_KEY: 'secret' },
+    { CHALLENGE_PROVIDER: 'captcha-nobody-made', ...keys },
+  ];
+  for (const env of halves) {
     const off = createChallenge(loadKitConfig(env, DEFAULTS), log, post);
-    assert.equal(off.required, false);
+    assert.equal(off.required, false, JSON.stringify(env));
     assert.deepEqual(off.forPage, { provider: null });
     assert.equal(await off.passes(undefined), true);
   }
-  assert.equal(sent.length, 0, 'no challenge set: the provider is never asked');
+  assert.equal(sent.length, 0, 'no challenge set: no provider is ever asked');
+});
 
-  const keys = { TURNSTILE_SITE_KEY: 'site', TURNSTILE_SECRET_KEY: 'secret' };
-  const challenge = createChallenge(loadKitConfig(keys, DEFAULTS), log, post);
-  assert.equal(challenge.required, true);
-  // the page is given the public key and never the secret
-  assert.deepEqual(challenge.forPage, { provider: 'turnstile', siteKey: 'site' });
+test('challenge: each provider is asked at its own address, with the token and never the address', async () => {
+  const log = await createLogger(loadKitConfig({}, DEFAULTS));
+  const sent: { url: string; type: string; body: Record<string, string> }[] = [];
+  let answer: () => Response = () => Response.json({ success: true });
+  const post: Post = (url, init) => {
+    const body = Object.fromEntries(new URLSearchParams(String(init.body)));
+    sent.push({ url, type: new Headers(init.headers).get('content-type') ?? '', body });
+    return Promise.resolve(answer());
+  };
+  for (const [name, provider] of Object.entries(CHALLENGE_PROVIDERS)) {
+    const env = { CHALLENGE_PROVIDER: name, CHALLENGE_SITE_KEY: 'site', CHALLENGE_SECRET_KEY: 's' };
+    const challenge = createChallenge(loadKitConfig(env, DEFAULTS), log, post);
+    assert.equal(challenge.required, true);
+    // the page is given the public key and where the widget is, and never the secret
+    assert.deepEqual(challenge.forPage, {
+      provider: name,
+      siteKey: 'site',
+      scriptUrl: provider.scriptUrl,
+    });
+    assert.equal(await challenge.passes(`token-${name}`), true);
+    assert.deepEqual(sent.pop(), {
+      url: provider.verifyUrl,
+      type: 'application/x-www-form-urlencoded',
+      body: { secret: 's', response: `token-${name}` },
+    });
+  }
+
+  const keys = { CHALLENGE_SITE_KEY: 'site', CHALLENGE_SECRET_KEY: 'secret' };
+  const turnstile = { CHALLENGE_PROVIDER: ' Turnstile ', ...keys };
+  const challenge = createChallenge(loadKitConfig(turnstile, DEFAULTS), log, post);
   assert.equal(await challenge.passes(undefined), false);
   assert.equal(await challenge.passes(''), false);
-  assert.equal(await challenge.passes('x'.repeat(2049)), false);
+  assert.equal(await challenge.passes('x'.repeat(8193)), false);
   assert.equal(sent.length, 0, 'a missing or oversized token is refused without asking');
-
-  assert.equal(await challenge.passes('token-1'), true);
-  assert.equal(sent[0].url, 'https://challenges.cloudflare.com/turnstile/v0/siteverify');
-  assert.deepEqual(sent[0].body, { secret: 'secret', response: 'token-1' });
   answer = () => Response.json({ success: false, 'error-codes': ['timeout-or-duplicate'] });
   assert.equal(await challenge.passes('token-1'), false);
   // the provider being down is not the game being down: the limits per address still hold
@@ -301,6 +330,51 @@ test('challenge: off unless both keys are set; then a token is asked about, with
     throw new Error('network');
   };
   assert.equal(await challenge.passes('token-3'), true);
+});
+
+test('challenge: an operator may point the verify call and the widget script somewhere else', async () => {
+  const log = await createLogger(loadKitConfig({}, DEFAULTS));
+  const sent: string[] = [];
+  const post: Post = (url) => {
+    sent.push(url);
+    return Promise.resolve(Response.json({ success: true }));
+  };
+  const base = {
+    CHALLENGE_PROVIDER: 'recaptcha',
+    CHALLENGE_SITE_KEY: 'site',
+    CHALLENGE_SECRET_KEY: 'secret',
+  };
+  const moved = createChallenge(
+    loadKitConfig(
+      {
+        ...base,
+        CHALLENGE_VERIFY_URL: 'https://www.recaptcha.net/recaptcha/api/siteverify',
+        CHALLENGE_SCRIPT_URL: 'https://www.recaptcha.net/recaptcha/api.js',
+      },
+      DEFAULTS,
+    ),
+    log,
+    post,
+  );
+  assert.deepEqual(moved.forPage, {
+    provider: 'recaptcha',
+    siteKey: 'site',
+    scriptUrl: 'https://www.recaptcha.net/recaptcha/api.js',
+  });
+  await moved.passes('token');
+  assert.deepEqual(sent, ['https://www.recaptcha.net/recaptcha/api/siteverify']);
+  // an address that is not one is the provider's own, not a broken widget
+  const typo = {
+    ...base,
+    CHALLENGE_VERIFY_URL: 'recaptcha.net',
+    CHALLENGE_SCRIPT_URL: 'javascript:1',
+  };
+  const kept = createChallenge(loadKitConfig(typo, DEFAULTS), log, post);
+  assert.deepEqual(kept.forPage, {
+    provider: 'recaptcha',
+    siteKey: 'site',
+    scriptUrl: CHALLENGE_PROVIDERS.recaptcha.scriptUrl,
+  });
 });
 
 test('http: the page can ask whether opening a room needs a challenge; by default it does not', async () => {

@@ -547,7 +547,11 @@ test('challenge: with one set, opening a room needs a good token and joining one
   const asked: (string | undefined)[] = [];
   const challenge = {
     required: true,
-    forPage: { provider: 'turnstile' as const, siteKey: 'site-key' },
+    forPage: {
+      provider: 'hcaptcha' as const,
+      siteKey: 'site-key',
+      scriptUrl: 'https://x.test/api.js',
+    },
     passes: (token: string | undefined): Promise<boolean> => {
       asked.push(token);
       return Promise.resolve(token === 'good-token');
@@ -557,7 +561,7 @@ test('challenge: with one set, opening a room needs a good token and joining one
     {},
     async (port) => {
       const page = await fetch(`http://localhost:${port}/api/challenge`);
-      assert.deepEqual(await page.json(), { provider: 'turnstile', siteKey: 'site-key' });
+      assert.deepEqual(await page.json(), challenge.forPage);
       const host = new Client(port);
       await host.opened();
       host.send({ t: 'create', table: 'shot', ...hello('p_00000000000000d1') });
