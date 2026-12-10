@@ -7,12 +7,13 @@
 // throws drops the frame, not the process.
 import { randomInt } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { getRequestListener } from '@hono/node-server';
+import type { Span } from '@opentelemetry/api';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { RateLimiterMemory } from 'rate-limiter-flexible';
-import sirv from 'sirv';
 import { WebSocketServer, type WebSocket } from 'ws';
 import tuningJson from '../../data/tuning.json' with { type: 'json' };
 import { Authority } from '../../src/net/authority.ts';
@@ -29,6 +30,18 @@ import {
 import { buildWorld, tuningHash, type Tuning } from '../../src/sim/world.ts';
 import { SIM_VERSION } from '../../src/version.ts';
 import { loadConfig, type ServerConfig } from './config.ts';
+import {
+  createApp,
+  createLogger,
+  guestsOnly,
+  headersOf,
+  meter,
+  startTelemetry,
+  stopOnSignal,
+  tracer,
+  watchRuntime,
+  type IdentityProvider,
+} from './kit/index.ts';
 
 const tuning: Tuning = tuningJson;
 const MAX_FRAME_BYTES = 64 * 1024;
@@ -46,6 +59,9 @@ interface Room {
   seats: [Seat | null, Seat | null];
   authority: Authority | null;
   matchNumber: number;
+  /** The span of the match in play, and when it started. */
+  span: Span | null;
+  matchStartedAt: number;
   deadline: NodeJS.Timeout | null;
   /** Wall-clock time the open round is zero-filled at, whoever is connected. Never extended. */
   roundEndsAt: number;
@@ -60,6 +76,8 @@ interface Connection {
   room: Room | null;
   slot: number;
   alive: boolean;
+  /** The madtsuki account behind this socket, or null for a guest. */
+  account: string | null;
   /** A number of its own, for the per-connection rate limit. */
   id: string;
   /** Rate-limit refusals so far. */
@@ -71,6 +89,16 @@ interface Connection {
 export interface RunningServer {
   port: number;
   close(): Promise<void>;
+  /**
+   * Stop taking new rooms and matches, wait up to `graceMs` for the matches in play to finish,
+   * then close. What a deploy calls, so a restart does not cut a match short.
+   */
+  drain(graceMs: number): Promise<void>;
+}
+
+export interface ServerParts {
+  /** Who is signed in. Guests only until madtsuki.com issues sessions. */
+  identity?: IdentityProvider;
 }
 
 function send(socket: WebSocket | null, message: ServerMessage): void {
@@ -111,7 +139,17 @@ function pruneLogs(logDir: string, retentionDays: number): void {
 }
 
 /** Start the room server. Resolves once it is listening. */
-export function startServer(config: ServerConfig = loadConfig()): Promise<RunningServer> {
+export async function startServer(
+  config: ServerConfig = loadConfig(),
+  parts: ServerParts = {},
+): Promise<RunningServer> {
+  const identity = parts.identity ?? guestsOnly;
+  // telemetry first: an instrument made before the SDK is registered records nothing
+  const telemetry = await startTelemetry(config.kit);
+  const root = await createLogger(config.kit);
+  const log = root.child({ module: 'rooms' });
+  const runtime = watchRuntime();
+  let draining = false;
   const rooms = new Map<string, Room>();
   const connections = new Set<Connection>();
   const messageLimiter = new RateLimiterMemory({
@@ -127,26 +165,42 @@ export function startServer(config: ServerConfig = loadConfig()): Promise<Runnin
   const reportLimiter = new RateLimiterMemory({ points: 3, duration: 60 });
   const serverTuningHash = tuningHash(tuning);
 
-  const serveStatic =
-    config.staticDir !== '' && existsSync(config.staticDir)
-      ? sirv(config.staticDir, { single: true })
-      : null;
-  const http: Server = createServer((request, response) => {
-    if (request.url === '/healthz') {
-      response.writeHead(200, { 'content-type': 'application/json' });
-      response.end(JSON.stringify({ ok: true, rooms: rooms.size, connections: connections.size }));
-      return;
-    }
-    if (serveStatic !== null) {
-      serveStatic(request, response, () => {
-        response.writeHead(404);
-        response.end();
-      });
-      return;
-    }
-    response.writeHead(404);
-    response.end();
+  // Attributes are small fixed sets (table, reason, code): never a room code or a player id, since
+  // every distinct value is a new series.
+  const matchesStarted = meter().createCounter('lastdrop.matches.started', { unit: '{match}' });
+  const matchesFinished = meter().createCounter('lastdrop.matches.finished', { unit: '{match}' });
+  const matchSeconds = meter().createHistogram('lastdrop.match.duration', { unit: 's' });
+  const refusals = meter().createCounter('lastdrop.refusals', { unit: '{refusal}' });
+  const roomGauge = meter().createObservableGauge('lastdrop.rooms', { unit: '{room}' });
+  const connectionGauge = meter().createObservableGauge('lastdrop.connections', {
+    unit: '{connection}',
   });
+  const observeRooms = (result: { observe(value: number): void }): void =>
+    result.observe(rooms.size);
+  const observeConnections = (result: { observe(value: number): void }): void =>
+    result.observe(connections.size);
+  roomGauge.addCallback(observeRooms);
+  connectionGauge.addCallback(observeConnections);
+
+  const playing = (): number => {
+    let count = 0;
+    for (const room of rooms.values()) {
+      count += room.authority !== null && !room.authority.over ? 1 : 0;
+    }
+    return count;
+  };
+
+  const app = createApp({
+    config: config.kit,
+    log: root,
+    identity,
+    runtime,
+    staticDir: config.staticDir,
+    frameAncestors: config.frameAncestors,
+    notReady: () => (draining ? 'draining' : null),
+    vars: () => ({ rooms: rooms.size, connections: connections.size, matchesInPlay: playing() }),
+  });
+  const http: Server = createServer(getRequestListener(app.fetch));
   const sockets = new WebSocketServer({
     server: http,
     path: SOCKET_PATH,
@@ -164,7 +218,7 @@ export function startServer(config: ServerConfig = loadConfig()): Promise<Runnin
       const unique = `${Date.now()}-${randomInt(0, 0x10000).toString(16)}-${name}`;
       writeFileSync(path.join(directory, unique), gzipSync(serializeLog(room.authority.log)));
     } catch (error) {
-      console.error('log not saved:', error instanceof Error ? error.message : 'unknown');
+      log.error({ err: error, folder }, 'log not saved');
     }
   }
 
@@ -278,17 +332,29 @@ export function startServer(config: ServerConfig = loadConfig()): Promise<Runnin
       sendOpen(room, false, result);
       return;
     }
-    const log = clientLog(authority);
+    const replay = clientLog(authority);
     for (let slot = 0; slot < 2; slot++) {
       send(room.seats[slot]?.socket ?? null, {
         t: 'end',
         events: result.events[slot],
         view: authority.view(slot),
-        log,
+        log: replay,
       });
     }
     saveLog('matches', `${room.code}-m${room.matchNumber}.ndjson.gz`, room);
     room.touchedAt = Date.now();
+    const win = result.events[0].find((event) => event.e === 'win');
+    const facts = { table: room.table, reason: win?.e === 'win' ? win.reason : 'unknown' };
+    const seconds = (Date.now() - room.matchStartedAt) / 1000;
+    matchesFinished.add(1, facts);
+    matchSeconds.record(seconds, facts);
+    room.span?.setAttributes({
+      'lastdrop.reason': facts.reason,
+      'lastdrop.rounds': authority.view(0).round,
+    });
+    room.span?.end();
+    room.span = null;
+    log.info({ ...facts, seconds: Math.round(seconds) }, 'match finished');
   }
 
   function startMatch(room: Room): void {
@@ -300,6 +366,10 @@ export function startServer(config: ServerConfig = loadConfig()): Promise<Runnin
     second.wantsRematch = false;
     room.matchNumber += 1;
     room.touchedAt = Date.now();
+    room.matchStartedAt = room.touchedAt;
+    room.span = tracer().startSpan('match', { attributes: { 'lastdrop.table': room.table } });
+    matchesStarted.add(1, { table: room.table });
+    log.info({ table: room.table, matchNumber: room.matchNumber }, 'match started');
     room.authority = new Authority({
       world: buildWorld(tuning, room.table),
       seed: randomInt(0, 0x100000000),
@@ -325,6 +395,7 @@ export function startServer(config: ServerConfig = loadConfig()): Promise<Runnin
   }
 
   function refuse(connection: Connection, code: ServerErrorCode): void {
+    refusals.add(1, { code });
     send(connection.socket, { t: 'error', code });
   }
 
@@ -356,8 +427,10 @@ export function startServer(config: ServerConfig = loadConfig()): Promise<Runnin
       refuse(connection, 'version');
       return;
     }
-    if (rooms.size >= config.maxRooms || !Object.hasOwn(tuning.tables, message.table)) {
-      refuse(connection, rooms.size >= config.maxRooms ? 'busy' : 'bad_message');
+    // a server that is about to stop takes no new rooms: the player's retry lands on the next one
+    const full = draining || rooms.size >= config.maxRooms;
+    if (full || !Object.hasOwn(tuning.tables, message.table)) {
+      refuse(connection, full ? 'busy' : 'bad_message');
       return;
     }
     const room: Room = {
@@ -366,6 +439,8 @@ export function startServer(config: ServerConfig = loadConfig()): Promise<Runnin
       seats: [{ pid: message.pid, socket: connection.socket, wantsRematch: false }, null],
       authority: null,
       matchNumber: 0,
+      span: null,
+      matchStartedAt: 0,
       deadline: null,
       roundEndsAt: 0,
       emptyTimer: null,
@@ -459,6 +534,10 @@ export function startServer(config: ServerConfig = loadConfig()): Promise<Runnin
       return;
     }
     room.touchedAt = Date.now();
+    if (draining) {
+      refuse(connection, 'busy');
+      return;
+    }
     if (room.matchNumber >= config.maxMatchesPerRoom) {
       refuse(connection, 'rate');
       return;
@@ -557,12 +636,20 @@ export function startServer(config: ServerConfig = loadConfig()): Promise<Runnin
       room: null,
       slot: -1,
       alive: true,
+      account: null,
       id: String((connectionCount += 1)),
       strikes: 0,
       // a socket that never takes a seat is holding a place someone else could use
       seatTimer: setTimeout(() => socket.close(1008), config.unseatedMs),
     };
     connections.add(connection);
+    // a guest plays at once; an account, when there is one, is attached as soon as it is known
+    void identity.identify(headersOf(request)).then(
+      (who) => {
+        connection.account = who?.id ?? null;
+      },
+      () => undefined,
+    );
     socket.on('error', () => socket.terminate());
     socket.on('pong', () => {
       connection.alive = true;
@@ -584,7 +671,7 @@ export function startServer(config: ServerConfig = loadConfig()): Promise<Runnin
           }
         }
         if (!limited) {
-          console.error('handler error:', error instanceof Error ? error.message : 'unknown');
+          log.error({ err: error }, 'handler threw');
         }
       });
     });
@@ -626,7 +713,7 @@ export function startServer(config: ServerConfig = loadConfig()): Promise<Runnin
     try {
       pruneLogs(config.logDir, config.logRetentionDays);
     } catch (error) {
-      console.error('logs not pruned:', error instanceof Error ? error.message : 'unknown');
+      log.error({ err: error }, 'logs not pruned');
     }
   };
   const pruner = setInterval(prune, DAY_MS);
@@ -640,6 +727,7 @@ export function startServer(config: ServerConfig = loadConfig()): Promise<Runnin
       if (room.emptyTimer !== null) {
         clearTimeout(room.emptyTimer);
       }
+      room.span?.end();
     }
     rooms.clear();
     for (const connection of connections) {
@@ -648,25 +736,60 @@ export function startServer(config: ServerConfig = loadConfig()): Promise<Runnin
       }
       connection.socket.terminate();
     }
+    roomGauge.removeCallback(observeRooms);
+    connectionGauge.removeCallback(observeConnections);
+    runtime.stop();
     return new Promise((resolve) => {
-      sockets.close(() => http.close(() => resolve()));
+      sockets.close(() =>
+        http.close(() => {
+          void telemetry.shutdown().then(() => resolve());
+        }),
+      );
     });
+  }
+
+  async function drain(graceMs: number): Promise<void> {
+    draining = true;
+    const until = Date.now() + graceMs;
+    log.info({ matchesInPlay: playing() }, 'draining');
+    while (playing() > 0 && Date.now() < until) {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    if (playing() > 0) {
+      log.warn({ matchesInPlay: playing() }, 'stopping with matches still in play');
+    }
+    await close();
   }
 
   return new Promise((resolve) => {
     http.listen(config.port, () => {
       const address = http.address();
       const port = address !== null && typeof address === 'object' ? address.port : config.port;
-      resolve({ port, close });
+      log.info(
+        { port, telemetry: telemetry.enabled, staticDir: config.staticDir !== '' },
+        'listening',
+      );
+      resolve({ port, close, drain });
     });
   });
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  void startServer().then((server) => {
-    console.log(`lastdrop room server on :${server.port}`);
-    process.on('SIGTERM', () => {
-      void server.close().then(() => process.exit(0));
-    });
-  });
+  const config = loadConfig();
+  void startServer(config).then(
+    async (server) => {
+      stopOnSignal({
+        log: await createLogger(config.kit),
+        graceMs: config.kit.shutdownGraceMs,
+        stop: (graceMs) => server.drain(graceMs),
+      });
+    },
+    (error: unknown) => {
+      // nothing is listening yet, so there may be no logger: one plain line, then leave
+      process.stderr.write(
+        `could not start: ${error instanceof Error ? error.message : 'unknown'}\n`,
+      );
+      process.exit(1);
+    },
+  );
 }

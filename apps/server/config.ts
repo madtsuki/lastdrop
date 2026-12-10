@@ -1,12 +1,15 @@
 // Server settings from the environment. A numeric setting that is not finite and positive falls
 // back to its default, so a typo cannot switch a limit off.
 
-function positive(value: string | undefined, fallback: number): number {
-  const parsed = Number(value);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
-}
+import packageJson from '../../package.json' with { type: 'json' };
+import { BUILD_HASH } from '../../src/version.ts';
+import { loadKitConfig, positive, type KitConfig } from './kit/index.ts';
 
 export interface ServerConfig {
+  /** What every madtsuki game server shares: logging, telemetry, the stop grace, the admin token. */
+  kit: KitConfig;
+  /** Who may show the game in a frame (CSP `frame-ancestors`). */
+  frameAncestors: string;
   port: number;
   /** Folder of the built client to serve, or '' to serve none. */
   staticDir: string;
@@ -49,8 +52,16 @@ export interface ServerConfig {
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
+  const kit = loadKitConfig(env, {
+    service: 'lastdrop',
+    version: packageJson.version,
+    commit: BUILD_HASH,
+    port: 3210,
+  });
   return {
-    port: positive(env.PORT, 3210),
+    kit,
+    frameAncestors: env.FRAME_ANCESTORS ?? "'self'",
+    port: kit.port,
     staticDir: env.STATIC_DIR ?? 'dist',
     logDir: env.LOG_DIR ?? 'logs',
     logRetentionDays: positive(env.LOG_RETENTION_DAYS, 30),
@@ -68,6 +79,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     rateStrikes: positive(env.RATE_STRIKES, 5),
     emptyRoomMs: positive(env.EMPTY_ROOM_MS, 60_000),
     heartbeatMs: positive(env.HEARTBEAT_MS, 15_000),
-    trustProxy: env.TRUST_PROXY === '1',
+    trustProxy: kit.trustProxy,
   };
 }

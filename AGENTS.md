@@ -40,16 +40,16 @@ rejected: the game is two cups and a turn timer, an engine's physics and scene t
 state the sim must own, and a web build is the primary one. A plain-DOM menu was built first and
 replaced: menus are React with Tailwind and shadcn components, around a PixiJS stage.
 
-| Layer      | Choice                                                                                         | Why                                                                           |
-| ---------- | ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| Simulation | Pure TypeScript, integers only, 60 Hz, no dependencies                                         | Bit-identical on every JS runtime; every line that touches a hash is ours     |
-| Rendering  | PixiJS v8 (WebGL) for the table; React 19 + Tailwind v4 + shadcn (Base UI) for menus and HUD   | The table is drawn; menus are ordinary accessible controls, not drawn ones    |
-| Netcode    | Server-authoritative, lockstep on turns (`src/net/authority.ts`)                               | Hidden information: a peer that held the whole state could read the other cup |
-| Transport  | WebSocket (`ws`), JSON frames checked with zod                                                 | A turn is one small message; nothing needs UDP                                |
-| Server     | Node, `apps/server/server.ts`: rooms, static files (sirv), rate limits (rate-limiter-flexible) | The same sim and Authority class the browser uses for local play              |
-| Packaging  | Vite build to `dist/`, served by the room server or any static host                            | One build for phone and desktop                                               |
-| Audio      | WebAudio, synthesised (`src/audio/audio.ts`); no files                                         | Small download; every sound is code and can follow an event exactly           |
-| Input      | Pointer drag anywhere, wheel, keyboard, gamepad → one mask per tick (`src/input/input.ts`)     | One analogue level and one button cover every device                          |
+| Layer      | Choice                                                                                                                                             | Why                                                                           |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Simulation | Pure TypeScript, integers only, 60 Hz, no dependencies                                                                                             | Bit-identical on every JS runtime; every line that touches a hash is ours     |
+| Rendering  | PixiJS v8 (WebGL) for the table; React 19 + Tailwind v4 + shadcn (Base UI) for menus and HUD                                                       | The table is drawn; menus are ordinary accessible controls, not drawn ones    |
+| Netcode    | Server-authoritative, lockstep on turns (`src/net/authority.ts`)                                                                                   | Hidden information: a peer that held the whole state could read the other cup |
+| Transport  | WebSocket (`ws`), JSON frames checked with zod                                                                                                     | A turn is one small message; nothing needs UDP                                |
+| Server     | Node, `apps/server/server.ts`: rooms, the shared server kit in `apps/server/kit/` (Hono, pino, OpenTelemetry), rate limits (rate-limiter-flexible) | The same sim and Authority class the browser uses for local play              |
+| Packaging  | Vite build to `dist/`, served by the room server or any static host                                                                                | One build for phone and desktop                                               |
+| Audio      | WebAudio, synthesised (`src/audio/audio.ts`); no files                                                                                             | Small download; every sound is code and can follow an event exactly           |
+| Input      | Pointer drag anywhere, wheel, keyboard, gamepad → one mask per tick (`src/input/input.ts`)                                                         | One analogue level and one button cover every device                          |
 
 ## 3. Architecture (layers may only depend downward)
 
@@ -93,6 +93,14 @@ Rules for anything that listens on a port (`apps/server/`):
 - Connection caps, a heartbeat, an idle timeout and a clean stop on SIGTERM.
 - The trust model (who may connect, who is trusted with what) is in `docs/GDD.md`; a change to it
   is a product decision.
+- `apps/server/kit/` is what every madtsuki game server shares (settings, logs, telemetry, the HTTP
+  routes, profiling, stopping, identity). It imports nothing from outside its own folder and knows
+  nothing about this game (`tests/kit.test.ts`); game code goes in `apps/server/`, not in the kit.
+- Log through the logger passed down, never `console`. A line is a constant phrase plus an object
+  of ids and enumerated values: no address, name, room code or anything a player typed.
+- Metric attributes are small fixed sets (table, reason, error code), never an id.
+- Identity comes from the kit's `IdentityProvider`. Every player is a guest today; nothing may
+  require an account.
 
 ## 4. Match log
 

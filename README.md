@@ -40,6 +40,40 @@ docker run -p 3210:3210 -v lastdrop-data:/data lastdrop    # http://localhost:32
 
 Match logs and reports go to `/data`. Behind a reverse proxy set `TRUST_PROXY=1`.
 
+### Running the server
+
+The server is the game's rooms on top of a kit every madtsuki game server shares
+(`apps/server/kit/`). The kit's settings have the same names in every game:
+
+| Setting                       | Default                 | What it does                                                                  |
+| ----------------------------- | ----------------------- | ----------------------------------------------------------------------------- |
+| `PORT`                        | 3210                    | The one port: the game, the rooms (`/ws`) and the routes below                |
+| `LOG_LEVEL`                   | `info`                  | `trace` to `fatal`, or `silent`. Logs are JSON lines on stdout                |
+| `LOG_FORMAT`                  | `json`                  | `pretty` for a person at a terminal (source checkout only)                    |
+| `TRUST_PROXY`                 | off                     | Take the client address from `X-Forwarded-For`. Only behind exactly one proxy |
+| `SHUTDOWN_GRACE_SECONDS`      | 20                      | On SIGTERM: no new rooms, matches in play get this long to finish             |
+| `FRAME_ANCESTORS`             | `'self'`                | Who may show the game in a frame; name a portal's origin to allow it          |
+| `ADMIN_TOKEN`                 | none                    | Bearer token for `/debug/*`. Unset, those routes do not exist                 |
+| `OTEL_ENABLED`                | off                     | Send traces, metrics and logs over OTLP/HTTP                                  |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://localhost:4318` | The collector                                                                 |
+| `OTEL_EXPORTER_OTLP_HEADERS`  | none                    | `key=value,key=value`, for a collector that wants a key                       |
+| `OTEL_TRACES_SAMPLE_RATE`     | 1                       | Fraction of traces kept                                                       |
+
+| Route                       | What it answers                                                                    |
+| --------------------------- | ---------------------------------------------------------------------------------- |
+| `/healthz`                  | The process is up. Restart it when this fails                                      |
+| `/readyz`                   | It can take new players; 503 while draining. Stop routing to it, do not restart it |
+| `/version`                  | Service, version and commit                                                        |
+| `/api/me`                   | Who the page is playing as: a guest, until madtsuki.com accounts exist             |
+| `/debug/vars`               | Event-loop delay, memory, rooms, connections, matches in play (admin)              |
+| `/debug/profile?seconds=10` | A CPU profile of the live server, for Chrome DevTools or speedscope (admin)        |
+
+Give the container a stop grace longer than `SHUTDOWN_GRACE_SECONDS` plus five seconds
+(`docker stop -t 30`, `stop_grace_period: 30s`), or the runtime ends matches the server was waiting
+for. Metrics are `lastdrop.rooms`, `lastdrop.connections`, `lastdrop.matches.started` and
+`.finished` (by table and end reason), `lastdrop.match.duration`, `lastdrop.refusals` (by code),
+plus the Node event-loop and memory gauges.
+
 ### Releases
 
 Every player-visible change carries a changeset. On main, the `version` workflow keeps a "Release"
@@ -51,7 +85,7 @@ it, pushes it to `ghcr.io/madtsuki/lastdrop` and writes the GitHub release from 
 | Command                                                       | What it does                                                                                                             |
 | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | `npm run dev`                                                 | The game with hot reload, port 5310                                                                                      |
-| `npm run server`                                              | Room server and static files, port 3210 (`PORT`, `LOG_DIR`, `LOG_RETENTION_DAYS`…)                                       |
+| `npm run server`                                              | Room server and static files, port 3210 (settings under "Running the server")                                            |
 | `npm run cli -- help`                                         | The agent CLI: `match new / step / observe / act`, `replay load / seek / render / diff`, `bots tournament`, `tune sweep` |
 | `npm run mcp`                                                 | The same verbs as an MCP server over stdio                                                                               |
 | `npm test`                                                    | Unit, replay, golden, fuzz, bot, authority, server, tools and strings tests                                              |
