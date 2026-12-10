@@ -4,6 +4,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { pathToFileURL } from 'node:url';
 import { z } from 'zod';
+import packageJson from '../package.json' with { type: 'json' };
 import {
   DEFAULT_SESSION_DIR,
   botsTournament,
@@ -34,7 +35,7 @@ function text(value: unknown): { content: Array<{ type: 'text'; text: string }> 
 
 /** An MCP server whose session files live in `dir`. */
 export function createMcpServer(dir: string = DEFAULT_SESSION_DIR): McpServer {
-  const server = new McpServer({ name: 'lastdrop', version: '0.1.0' });
+  const server = new McpServer({ name: 'lastdrop', version: packageJson.version });
 
   server.registerTool(
     'match_new',

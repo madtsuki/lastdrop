@@ -5,7 +5,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
-import { SIM_VERSION } from '../version.ts';
+import { APP_VERSION } from '../version.ts';
 import { INSPIRATION_URL, rivals } from './content.ts';
 import { HeroDemo } from './HeroDemo.tsx';
 import { t, tId, type StringKey } from './i18n.ts';
@@ -153,7 +153,7 @@ export function Home(props: { onMode(mode: ModeId): void; onRival(id: string): v
           {t('home.inspired')}
           <ExternalLink data-icon="inline-end" aria-hidden />
         </Button>
-        <span>{t('home.version', { version: SIM_VERSION })}</span>
+        <span>{t('home.version', { version: APP_VERSION })}</span>
       </footer>
       <p className="pb-6 text-xs text-muted-foreground">{t('home.akaNote')}</p>
     </>
