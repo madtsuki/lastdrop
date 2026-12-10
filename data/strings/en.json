@@ -139,6 +139,8 @@
   "home.catchTitle": "The catch",
   "home.catchBody": "Your flask is never refilled and you never see how much your rival has left. Win big and you may have nothing for the next round; run dry first and the match is as good as gone.",
   "home.inspired": "Inspired by a pouring duel in this short video",
+  "home.aka": "You may know it as the Gatorade blind pouring game, the blind pour challenge or the secret pouring game from short videos. Lastdrop is the version you can play free online, against a bot or a friend.",
+  "home.akaNote": "Lastdrop is an independent game and is not affiliated with or endorsed by Gatorade.",
   "home.version": "Version {{version}}",
   "setup.botTitle": "Pick a rival",
   "setup.passTitle": "Two players, one device",
