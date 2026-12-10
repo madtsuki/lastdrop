@@ -1,7 +1,7 @@
 // The server kit (apps/server/kit): what every madtsuki game server shares. These tests hold the
 // promises the playbook's server page makes.
 import assert from 'node:assert/strict';
-import { mkdtempSync, readdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -18,11 +18,23 @@ import { tuning } from '../tools/data.ts';
 
 const DEFAULTS = { service: 'game', version: '1.2.3', commit: 'abc1234', port: 4000 };
 
-async function serverWith(env: NodeJS.ProcessEnv): Promise<RunningServer> {
+const NO_SITE = path.join(tmpdir(), 'lastdrop-no-static');
+
+/** A built game small enough to read: a page, a file with a hash in its name and one without. */
+function builtSite(): string {
+  const site = mkdtempSync(path.join(tmpdir(), 'lastdrop-site-'));
+  mkdirSync(path.join(site, 'assets'));
+  writeFileSync(path.join(site, 'index.html'), '<!doctype html><title>game</title>');
+  writeFileSync(path.join(site, 'assets', 'app-abc123.js'), 'console.log(1)');
+  writeFileSync(path.join(site, 'sprite.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>');
+  return site;
+}
+
+async function serverWith(env: NodeJS.ProcessEnv, staticDir = NO_SITE): Promise<RunningServer> {
   return startServer({
     ...loadConfig(env),
     port: 0,
-    staticDir: path.join(tmpdir(), 'lastdrop-no-static'),
+    staticDir,
     logDir: mkdtempSync(path.join(tmpdir(), 'lastdrop-test-')),
   });
 }
@@ -39,6 +51,17 @@ test('settings: a bad number is the default, a flag is on only for 1 or true, te
   assert.equal(config.telemetry.enabled, false);
   assert.equal(config.adminToken, '');
   assert.equal(loadKitConfig({ TRUST_PROXY: 'true' }, DEFAULTS).trustProxy, true);
+});
+
+test('settings: a game names its own stop grace, the operator overrides it, a bad one is 20', () => {
+  const long = { ...DEFAULTS, shutdownGraceSeconds: 240 };
+  assert.equal(loadKitConfig({}, long).shutdownGraceMs, 240_000);
+  assert.equal(loadKitConfig({ SHUTDOWN_GRACE_SECONDS: '30' }, long).shutdownGraceMs, 30_000);
+  assert.equal(loadKitConfig({ SHUTDOWN_GRACE_SECONDS: '0' }, long).shutdownGraceMs, 240_000);
+  assert.equal(
+    loadKitConfig({}, { ...DEFAULTS, shutdownGraceSeconds: -1 }).shutdownGraceMs,
+    20_000,
+  );
 });
 
 test('settings: the collector address may be pasted with a signal path, and headers are decoded', () => {
@@ -140,6 +163,50 @@ test('debug routes do not exist without an admin token, and need it when there i
     });
     assert.equal(profile.status, 200);
     assert.ok(Array.isArray(((await profile.json()) as { nodes: unknown[] }).nodes));
+  } finally {
+    await open.close();
+  }
+});
+
+test('the built game: unhashed files revalidate with 304, hashed ones are kept for good', async () => {
+  const server = await serverWith({}, builtSite());
+  const base = `http://localhost:${server.port}`;
+  try {
+    const first = await fetch(`${base}/sprite.svg`);
+    assert.equal(first.status, 200);
+    assert.equal(first.headers.get('cache-control'), 'no-cache');
+    const tag = first.headers.get('etag');
+    assert.ok(tag, 'an unhashed file has no tag to check against');
+    const again = await fetch(`${base}/sprite.svg`, { headers: { 'if-none-match': tag } });
+    assert.equal(again.status, 304);
+    assert.equal(again.headers.get('cache-control'), 'no-cache');
+    assert.equal((await again.text()).length, 0);
+    const page = await fetch(`${base}/room/ABCD`);
+    assert.equal(page.status, 200);
+    assert.ok(page.headers.get('etag'), 'the page has no tag');
+    const hashed = await fetch(`${base}/assets/app-abc123.js`);
+    assert.equal(hashed.headers.get('cache-control'), 'public, max-age=31536000, immutable');
+  } finally {
+    await server.close();
+  }
+});
+
+test('debug paths never answer with the page: 404 without a token, and for an unknown one', async () => {
+  const site = builtSite();
+  const closed = await serverWith({}, site);
+  try {
+    const response = await fetch(`http://localhost:${closed.port}/debug/vars`);
+    assert.equal(response.status, 404);
+    assert.match(response.headers.get('content-type') ?? '', /json/);
+  } finally {
+    await closed.close();
+  }
+  const open = await serverWith({ ADMIN_TOKEN: 'correct-horse' }, site);
+  try {
+    const unknown = await fetch(`http://localhost:${open.port}/debug/nothing`, {
+      headers: { authorization: 'Bearer correct-horse' },
+    });
+    assert.equal(unknown.status, 404);
   } finally {
     await open.close();
   }
