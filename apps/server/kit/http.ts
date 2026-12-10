@@ -121,6 +121,8 @@ export function createApp(options: AppOptions): Hono<AppEnv> {
   // whether opening a room needs a token from a challenge widget, and the public key to show it
   app.get('/api/challenge', (c) => {
     c.header('cache-control', 'no-store');
+    // a page served from another origin than its rooms may read this: it holds nothing private
+    c.header('access-control-allow-origin', '*');
     return c.json(options.challenge?.forPage ?? { provider: null });
   });
 

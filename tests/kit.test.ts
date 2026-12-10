@@ -309,6 +309,7 @@ test('http: the page can ask whether opening a room needs a challenge; by defaul
     const answer = await fetch(`http://localhost:${server.port}/api/challenge`);
     assert.deepEqual(await answer.json(), { provider: null });
     assert.equal(answer.headers.get('cache-control'), 'no-store');
+    assert.equal(answer.headers.get('access-control-allow-origin'), '*');
   } finally {
     await server.close();
   }
