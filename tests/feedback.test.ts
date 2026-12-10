@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DETENT_ML, pourFeedback } from '../src/audio/feedback.ts';
+import { DETENT_ML, pourFeedback, withinEarshot } from '../src/audio/feedback.ts';
 import { LevelInput } from '../src/input/input.ts';
 import { LOCK, levelOf } from '../src/sim/bits.ts';
 
@@ -10,6 +10,12 @@ test('on a shared device no sound or buzz follows the amount, whatever the cup d
       assert.deepEqual(pourFeedback(true, before, after), { flow: 0, detent: false });
     }
   }
+});
+
+test('only a match against a bot is out of earshot: pass and play and online are both quiet', () => {
+  assert.equal(withinEarshot('pass'), true);
+  assert.equal(withinEarshot('online'), true);
+  assert.equal(withinEarshot('bot'), false);
 });
 
 test('on a private device filling, pouring back and detents are all heard', () => {

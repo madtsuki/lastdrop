@@ -1,7 +1,7 @@
 // Sound, synthesised with WebAudio: no files. It reacts to the domain events a seat is shown and
 // to that seat's own drag. Every sound has a visual twin in the renderer (docs/AUDIO.md).
 //
-// Two buses: `pour` (the cup moving) and `cue` (everything else). On a shared device the pour
+// Two buses: `pour` (the cup moving) and `cue` (everything else). Against another person the pour
 // bus stays silent, so nothing audible follows the amount (feedback.ts).
 import type { ViewEvent } from '../sim/observe.ts';
 import type { PourFeedback } from './feedback.ts';
@@ -65,8 +65,8 @@ export class GameAudio {
 
   /**
    * The cup moving: a hiss while filling that brightens as the cup fills, a duller one while
-   * pouring back, and a tick at each detent. Driven by feedback.ts, which is silent on a shared
-   * device.
+   * pouring back, and a tick at each detent. Driven by feedback.ts, which is silent against
+   * another person.
    */
   pour(feedback: PourFeedback, cupLevel: number): void {
     if (this.context === null || this.pourGain === null || this.pourFilter === null) {
