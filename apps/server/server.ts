@@ -775,21 +775,23 @@ export async function startServer(
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  const config = loadConfig();
-  void startServer(config).then(
-    async (server) => {
+  // a bad setting or a port in use: one plain sentence and a non-zero exit, no stack
+  const refuse = (error: unknown): never => {
+    process.stderr.write(
+      `could not start: ${error instanceof Error ? error.message : 'unknown'}\n`,
+    );
+    process.exit(1);
+  };
+  try {
+    const config = loadConfig();
+    void startServer(config).then(async (server) => {
       stopOnSignal({
         log: await createLogger(config.kit),
         graceMs: config.kit.shutdownGraceMs,
         stop: (graceMs) => server.drain(graceMs),
       });
-    },
-    (error: unknown) => {
-      // nothing is listening yet, so there may be no logger: one plain line, then leave
-      process.stderr.write(
-        `could not start: ${error instanceof Error ? error.message : 'unknown'}\n`,
-      );
-      process.exit(1);
-    },
-  );
+    }, refuse);
+  } catch (error) {
+    refuse(error);
+  }
 }
