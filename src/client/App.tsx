@@ -33,6 +33,7 @@ import {
   t,
   tId,
 } from './i18n.ts';
+import { useLocation, useRoute } from 'wouter';
 import { LocalReferee } from './local.ts';
 import { TEXT_SCALES, devicePid, loadOptions, saveOptions, type Options } from './options.ts';
 import { HowToDialog, OptionsDialog } from './Dialogs.tsx';
@@ -54,8 +55,25 @@ function errorText(failure: OnlineFailure): string {
   return isStringKey(key) ? t(key) : t('error.generic');
 }
 
+/** Where a screen lives. A refresh or a shared link lands on the same screen, not the home page. */
+const PATHS: Record<Screen, string> = { menu: '/', bot: '/bot', pass: '/pass', online: '/online' };
+const ROOM_CODE = /^[A-Z0-9]{4}$/;
+
 export function App() {
-  const [screen, setScreen] = useState<Screen>('menu');
+  const [location, navigate] = useLocation();
+  const [inRoom, roomParams] = useRoute('/room/:code');
+  // the room this address names: being here means being in that room, refresh or not
+  const routeCode = inRoom ? roomParams.code.toUpperCase() : null;
+  const screen: Screen =
+    location === PATHS.bot
+      ? 'bot'
+      : location === PATHS.pass
+        ? 'pass'
+        : location === PATHS.online || inRoom
+          ? 'online'
+          : 'menu';
+  const setScreen = (next: Screen): void => navigate(PATHS[next]);
+  const entering = useRef(false);
   const [session, setSession] = useState<Session | null>(null);
   const [options, setOptions] = useState<Options>(loadOptions);
   const [howTo, setHowTo] = useState(false);
@@ -86,12 +104,45 @@ export function App() {
 
   useEffect(() => {
     document.documentElement.lang = currentLocale();
+    // invite links made before rooms had addresses of their own
     const room = new URLSearchParams(window.location.search).get('room');
     if (room !== null) {
-      setCode(room.toUpperCase().slice(0, CODE_LENGTH));
-      setScreen('online');
+      navigate(`/room/${room.toUpperCase().slice(0, CODE_LENGTH)}`, { replace: true });
     }
+    // sound needs a gesture, and a page that opens straight into a room has not had one yet
+    const unlock = (): void => audio.unlock();
+    window.addEventListener('pointerdown', unlock, { once: true });
+    window.addEventListener('keydown', unlock, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+    // once, at load
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // The address and the match must agree. Landing on a room's address (a refresh, an invite link,
+  // the back button) enters it; leaving the address of the match in play ends it.
+  useEffect(() => {
+    if (session !== null) {
+      const home = session.roomCode !== null ? `/room/${session.roomCode}` : PATHS[session.mode];
+      if (location !== home) {
+        setSession(null);
+      }
+      return;
+    }
+    if (routeCode === null || entering.current) {
+      return;
+    }
+    if (!ROOM_CODE.test(routeCode)) {
+      navigate(PATHS.online, { replace: true });
+      return;
+    }
+    setCode(routeCode);
+    void startOnline({ code: routeCode }, true);
+    // startOnline reads only values that are current when it runs
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location, routeCode, session]);
 
   const chooseLanguage = (tag: string): void => {
     try {
@@ -111,9 +162,15 @@ export function App() {
   };
 
   const quit = (): void => {
-    setSession(null);
-    setScreen('menu');
     setStatus('');
+    if (session?.roomCode != null) {
+      // leaving the room's address is what ends an online match (see the effect above); ending it
+      // here first would leave a moment at that address with no match, which reads as "enter it"
+      navigate(PATHS.online);
+      return;
+    }
+    // a local match goes back to its setup screen, which is where its address already points
+    setSession(null);
   };
 
   const startLocal = (bot: string | null): void => {
@@ -134,20 +191,31 @@ export function App() {
     });
   };
 
-  const startOnline = async (request: { table: string } | { code: string }): Promise<void> => {
-    if (connecting) {
+  const startOnline = async (
+    request: { table: string } | { code: string },
+    fromAddress = false,
+  ): Promise<void> => {
+    if (entering.current) {
       return;
     }
+    entering.current = true;
     audio.unlock();
     setConnecting(true);
     setStatus(t('online.connecting'));
     const room = new OnlineRoom(defaultSocketUrl(window.location), devicePid(), tuningHash(tuning));
     try {
       const info = await room.enter(request);
+      if (fromAddress && window.location.pathname !== `/room/${info.code}`) {
+        // the player went elsewhere while the room was answering: they are not in it
+        room.close();
+        return;
+      }
       room.onFailure = (failure) => {
         toast(errorText(failure));
-        quit();
+        navigate(PATHS.online, { replace: true });
       };
+      // the room's own address: a refresh comes back here, and it is the invite link
+      navigate(`/room/${info.code}`, { replace: 'code' in request });
       setStatus('');
       setSession({
         referee: new OnlineReferee(room, buildWorld(tuning, info.table), info.slot),
@@ -159,10 +227,15 @@ export function App() {
       });
     } catch (failure) {
       room.close();
+      if ('code' in request) {
+        // the room is gone or full: stay on the lobby, with the reason shown
+        navigate(PATHS.online, { replace: true });
+      }
       setStatus(
         errorText(failure instanceof Error ? (failure.message as OnlineFailure) : 'connection'),
       );
     } finally {
+      entering.current = false;
       setConnecting(false);
     }
   };
