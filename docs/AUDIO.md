@@ -3,10 +3,11 @@
 Every sim event a player would notice. A row without a sound or a visual twin is a gap. All sounds
 are synthesised in `src/audio/audio.ts`; ids are the method or event that plays them.
 
-**Shared-device rule (pass and play).** The other player is in the room. Nothing audible or
-haptic may follow the amount in the cup: the rows marked _private only_ are silent and still
-there: the turn is silent until the flask is set down. `pourFeedback` in
-`src/audio/feedback.ts` decides it; `tests/feedback.test.ts` pins it for every level change.
+**Shared-device rule (pass and play, and online).** The other player is in the room, or in an
+online room very likely is (two phones side by side). Only a match against a bot counts as
+private. Nothing audible or haptic may follow the amount in the cup: the rows marked _private only_ are silent and still
+there: the turn is silent until the flask is set down. `withinEarshot` and `pourFeedback` in
+`src/audio/feedback.ts` decide it; `tests/feedback.test.ts` pins it for every level change.
 
 | Event (sim)                    | Sound id                 | Priority | Variation                               | Mine vs theirs                                     | Pan  | Visual twin                                     | Haptic (phone)       |
 | ------------------------------ | ------------------------ | -------- | --------------------------------------- | -------------------------------------------------- | ---- | ----------------------------------------------- | -------------------- |

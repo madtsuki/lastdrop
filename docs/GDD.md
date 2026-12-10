@@ -191,10 +191,11 @@ Event → sound table: `docs/AUDIO.md`. All sound is synthesised; there is no mu
 client-side only: the flask tilts while the cup rises, the revealed cup fills in over 0.75 s, the
 winning cup gets a rim glow and rays, the score pip lands with the result.
 
-**The shared-device rule.** In pass and play the other player is in the room, so anything that
-follows the amount would give the pour away. There, nothing audible or haptic depends on the
-level: no pour hiss, no detent ticks, no buzz, no all-in sound; the turn is silent until the flask is set down. One function decides it
-(`pourFeedback` in `src/audio/feedback.ts`) and a test pins it.
+**The shared-device rule.** In pass and play the other player is in the room, and in an online
+room they very likely are too (two phones side by side), so anything that follows the amount would
+give the pour away. Only a match against a bot is private. There, nothing audible or haptic depends on the
+level: no pour hiss, no detent ticks, no buzz, no all-in sound; the turn is silent until the flask is set down. One file decides it
+(`withinEarshot` and `pourFeedback` in `src/audio/feedback.ts`) and a test pins it.
 
 **Timing** (`src/client/game.ts`): round intro 0.8 s (tap to skip), pour window up to 12 s with a
 tick on each of the last 3 seconds, reveal in three beats (roll 0.9 s with cups hidden, cups fill

@@ -128,7 +128,7 @@
   "home.sub": "A two-player bluffing game about one flask and a hidden cup. Each round you both pour in secret; the fuller cup wins, and nothing you pour ever comes back.",
   "home.botDesc": "Nine rivals, each with its own way of pouring, at three levels of skill.",
   "home.passDesc": "Pass one phone or laptop back and forth. Silent while you pour, so nothing gives you away.",
-  "home.onlineDesc": "Make a room, share the four-letter code, and pour at the same time.",
+  "home.onlineDesc": "Make a room, share the four-letter code, and pour at the same time. Silent while you pour, even side by side.",
   "home.howTitle": "How a round works",
   "home.step1Title": "Fill in secret",
   "home.step1Body": "Drag up to fill your cup, down to pour some back. Your rival is doing the same and neither of you can see the other.",

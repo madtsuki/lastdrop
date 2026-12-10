@@ -3,7 +3,7 @@
 // against a bot, across a passed device and online. It knows nothing about the page: what the
 // page should show goes out through `onUi`.
 import type { GameAudio } from '../audio/audio.ts';
-import { pourFeedback } from '../audio/feedback.ts';
+import { pourFeedback, withinEarshot } from '../audio/feedback.ts';
 import type { LevelInput } from '../input/input.ts';
 import type { InputChange } from '../net/authority.ts';
 import type { Referee, RefereeNotice, SeatUpdate } from '../net/referee.ts';
@@ -236,9 +236,9 @@ export class Game {
     return this.setup.referee.world;
   }
 
-  /** True when another player shares this device, so nothing may give a pour away. */
+  /** True when another player may be within earshot, so nothing may give a pour away. */
   private get discreet(): boolean {
-    return this.setup.mode === 'pass';
+    return withinEarshot(this.setup.mode);
   }
 
   private show(change: Partial<GameUi>): void {
