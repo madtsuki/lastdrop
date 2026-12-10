@@ -25,8 +25,8 @@ await build({
   platform: 'node',
   target: 'node22',
   format: 'esm',
-  // optional native speed-ups of `ws`; it runs without them
-  external: ['bufferutil', 'utf-8-validate'],
+  // optional native speed-ups of `ws`, and the development-only log formatter: it runs without them
+  external: ['bufferutil', 'utf-8-validate', 'pino-pretty'],
   outfile: 'build/server.mjs',
   define: { __BUILD_HASH__: JSON.stringify(commit()) },
   // bundled CommonJS packages call require() for Node's own modules
