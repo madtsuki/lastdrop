@@ -5,6 +5,8 @@ import { PID_PATTERN, ROOM_CODE_LENGTH, type ClientMessage } from './protocol.ts
 
 /** The most mask changes one pour may carry; the authority bounds it again against its window. */
 const MAX_CHANGES = 2000;
+/** Well past the longest token a challenge provider issues; the kit holds the same bound. */
+const MAX_CHALLENGE_TOKEN_LENGTH = 8192;
 
 const pid = z.string().regex(PID_PATTERN);
 const version = z.string().min(1).max(64);
@@ -16,6 +18,8 @@ export const clientMessageSchema = z.discriminatedUnion('t', [
     pid,
     sim: version,
     tuning: version,
+    // the token of the check that a person is asking, when the server has one set
+    challenge: z.string().min(1).max(MAX_CHALLENGE_TOKEN_LENGTH).optional(),
   }),
   z.strictObject({
     t: z.literal('join'),

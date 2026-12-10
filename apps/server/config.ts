@@ -19,6 +19,8 @@ export interface ServerConfig {
   maxConnections: number;
   /** The most sockets one address may hold, so one visitor cannot fill the server. */
   maxConnectionsPerAddress: number;
+  /** The most rooms one address may have open, so one visitor cannot take every room. */
+  maxRoomsPerAddress: number;
   /**
    * Time allowed beyond the pour window. A round opens on the server the moment the last one is
    * decided, and the client then shows the reveal, any match-point alert and the round intro
@@ -68,6 +70,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     maxRooms: positive(env.MAX_ROOMS, 200),
     maxConnections: positive(env.MAX_CONNECTIONS, 500),
     maxConnectionsPerAddress: positive(env.MAX_CONNECTIONS_PER_ADDRESS, 20),
+    maxRoomsPerAddress: positive(env.MAX_ROOMS_PER_ADDRESS, 8),
     roundExtraMs: positive(env.ROUND_EXTRA_MS, 9_000),
     roundAllowanceMs: null,
     leaverGraceMs: positive(env.LEAVER_GRACE_MS, 8_000),

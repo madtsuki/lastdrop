@@ -45,19 +45,22 @@ Match logs and reports go to `/data`. Behind a reverse proxy set `TRUST_PROXY=1`
 The server is the game's rooms on top of a kit every madtsuki game server shares
 (`apps/server/kit/`). The kit's settings have the same names in every game:
 
-| Setting                       | Default                 | What it does                                                                  |
-| ----------------------------- | ----------------------- | ----------------------------------------------------------------------------- |
-| `PORT`                        | 3210                    | The one port: the game, the rooms (`/ws`) and the routes below                |
-| `LOG_LEVEL`                   | `info`                  | `trace` to `fatal`, or `silent`. Logs are JSON lines on stdout                |
-| `LOG_FORMAT`                  | `json`                  | `pretty` for a person at a terminal (source checkout only)                    |
-| `TRUST_PROXY`                 | off                     | Take the client address from `X-Forwarded-For`. Only behind exactly one proxy |
-| `SHUTDOWN_GRACE_SECONDS`      | 20                      | On SIGTERM: no new rooms, matches in play get this long to finish             |
-| `FRAME_ANCESTORS`             | `'self'`                | Who may show the game in a frame; name a portal's origin to allow it          |
-| `ADMIN_TOKEN`                 | none                    | Bearer token for `/debug/*`. Unset, those routes do not exist                 |
-| `OTEL_ENABLED`                | off                     | Send traces, metrics and logs over OTLP/HTTP                                  |
-| `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://localhost:4318` | The collector                                                                 |
-| `OTEL_EXPORTER_OTLP_HEADERS`  | none                    | `key=value,key=value`, for a collector that wants a key                       |
-| `OTEL_TRACES_SAMPLE_RATE`     | 1                       | Fraction of traces kept                                                       |
+| Setting                                        | Default                 | What it does                                                                                                                       |
+| ---------------------------------------------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `PORT`                                         | 3210                    | The one port: the game, the rooms (`/ws`) and the routes below                                                                     |
+| `LOG_LEVEL`                                    | `info`                  | `trace` to `fatal`, or `silent`. Logs are JSON lines on stdout                                                                     |
+| `LOG_FORMAT`                                   | `json`                  | `pretty` for a person at a terminal (source checkout only)                                                                         |
+| `TRUST_PROXY`                                  | off                     | Take the client address from `X-Forwarded-For`. Only behind exactly one proxy                                                      |
+| `SHUTDOWN_GRACE_SECONDS`                       | 20                      | On SIGTERM: no new rooms, matches in play get this long to finish                                                                  |
+| `FRAME_ANCESTORS`                              | `'self'`                | Who may show the game in a frame; name a portal's origin to allow it                                                               |
+| `ADMIN_TOKEN`                                  | none                    | Bearer token for `/debug/*`. Unset, those routes do not exist                                                                      |
+| `CHALLENGE_PROVIDER`                           | none                    | `turnstile`, `hcaptcha` or `recaptcha` (v2 invisible). With both keys, opening a room needs a passed check that a person is asking |
+| `CHALLENGE_SITE_KEY`, `CHALLENGE_SECRET_KEY`   | none                    | That provider's public and secret keys. All three set, or the check is off                                                         |
+| `CHALLENGE_VERIFY_URL`, `CHALLENGE_SCRIPT_URL` | the provider's          | Another address for the verify call or the widget script: a regional one, or a service of your own that speaks the same call       |
+| `OTEL_ENABLED`                                 | off                     | Send traces, metrics and logs over OTLP/HTTP                                                                                       |
+| `OTEL_EXPORTER_OTLP_ENDPOINT`                  | `http://localhost:4318` | The collector                                                                                                                      |
+| `OTEL_EXPORTER_OTLP_HEADERS`                   | none                    | `key=value,key=value`, for a collector that wants a key                                                                            |
+| `OTEL_TRACES_SAMPLE_RATE`                      | 1                       | Fraction of traces kept                                                                                                            |
 
 | Route                       | What it answers                                                                    |
 | --------------------------- | ---------------------------------------------------------------------------------- |
@@ -65,6 +68,7 @@ The server is the game's rooms on top of a kit every madtsuki game server shares
 | `/readyz`                   | It can take new players; 503 while draining. Stop routing to it, do not restart it |
 | `/version`                  | Service, version and commit                                                        |
 | `/api/me`                   | Who the page is playing as: a guest, until madtsuki.com accounts exist             |
+| `/api/challenge`            | Whether opening a room needs a check that a person is asking, and its public key   |
 | `/debug/vars`               | Event-loop delay, memory, rooms, connections, matches in play (admin)              |
 | `/debug/profile?seconds=10` | A CPU profile of the live server, for Chrome DevTools or speedscope (admin)        |
 

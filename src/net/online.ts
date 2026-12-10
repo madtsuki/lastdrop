@@ -29,12 +29,18 @@ export function defaultSocketUrl(location: { protocol: string; host: string }): 
 }
 
 /** Refusals that end the session. `rate` and `bad_message` cost one frame, not the room. */
-const FATAL: ReadonlySet<ServerErrorCode> = new Set(['no_room', 'room_full', 'version', 'busy']);
+const FATAL: ReadonlySet<ServerErrorCode> = new Set([
+  'no_room',
+  'room_full',
+  'version',
+  'busy',
+  'challenge',
+]);
 
 /** Waits between tries to get back into the room: about fifteen seconds in all. */
 const RECONNECT_DELAYS_MS = [500, 1000, 2000, 4000, 4000, 4000];
 
-type Entry = { table: string } | { code: string };
+type Entry = { table: string; challenge?: string } | { code: string };
 
 export class OnlineRoom {
   onNotice: ((notice: RefereeNotice) => void) | null = null;
@@ -128,7 +134,7 @@ export class OnlineRoom {
         JSON.stringify(
           'code' in request
             ? { t: 'join', code: request.code, ...common }
-            : { t: 'create', table: request.table, ...common },
+            : { t: 'create', table: request.table, challenge: request.challenge, ...common },
         ),
       );
     });

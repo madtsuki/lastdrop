@@ -46,6 +46,7 @@
   "error.version": "That room runs a different version of the game. Reload and try again.",
   "error.rate": "Too many tries. Wait a moment.",
   "error.busy": "The server is full. Try again soon.",
+  "error.challenge": "We could not check that you are a person. Turn off any blocker for this page and try again.",
   "error.connection": "The connection dropped.",
   "error.generic": "Something went wrong. Try again.",
   "hud.quit": "Quit",
