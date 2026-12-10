@@ -1,7 +1,7 @@
 {
   "name": "Lastdrop",
   "short_name": "Lastdrop",
-  "description": "A two-player bluffing game: pour in secret, the fuller cup wins, and the flask is never refilled.",
+  "description": "A two-player blind pouring game: pour in secret, the fuller cup wins, and the flask is never refilled.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#0b1220",

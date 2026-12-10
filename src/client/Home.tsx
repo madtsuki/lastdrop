@@ -139,6 +139,7 @@ export function Home(props: { onMode(mode: ModeId): void; onRival(id: string): v
           {t('home.howTitle')}
         </h2>
         <Steps />
+        <p className="max-w-prose text-sm text-muted-foreground text-pretty">{t('home.aka')}</p>
       </section>
 
       <Separator className="mt-6" />
@@ -154,6 +155,7 @@ export function Home(props: { onMode(mode: ModeId): void; onRival(id: string): v
         </Button>
         <span>{t('home.version', { version: SIM_VERSION })}</span>
       </footer>
+      <p className="pb-6 text-xs text-muted-foreground">{t('home.akaNote')}</p>
     </>
   );
 }
