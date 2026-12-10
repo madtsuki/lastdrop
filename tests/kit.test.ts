@@ -27,18 +27,42 @@ async function serverWith(env: NodeJS.ProcessEnv): Promise<RunningServer> {
   });
 }
 
-test('settings: a bad number is the default, a flag is on only for 1 or true, telemetry is off', () => {
-  const config = loadKitConfig(
-    { PORT: 'abc', SHUTDOWN_GRACE_SECONDS: '-4', TRUST_PROXY: 'yes', LOG_LEVEL: 'loud' },
-    DEFAULTS,
-  );
+test('settings: defaults when unset or empty; telemetry, proxy trust and debug routes are off', () => {
+  const config = loadKitConfig({ PORT: '', TRUST_PROXY: '', LOG_LEVEL: '' }, DEFAULTS);
   assert.equal(config.port, 4000);
   assert.equal(config.shutdownGraceMs, 20_000);
   assert.equal(config.trustProxy, false);
-  assert.equal(config.logLevel, 'info');
   assert.equal(config.telemetry.enabled, false);
   assert.equal(config.adminToken, '');
   assert.equal(loadKitConfig({ TRUST_PROXY: 'true' }, DEFAULTS).trustProxy, true);
+  assert.equal(loadKitConfig({ TRUST_PROXY: '0' }, DEFAULTS).trustProxy, false);
+});
+
+test('settings: a value that is not allowed stops the start and names the setting', () => {
+  const bad: Record<string, string> = {
+    PORT: 'abc',
+    SHUTDOWN_GRACE_SECONDS: '-4',
+    TRUST_PROXY: 'yes',
+    LOG_LEVEL: 'loud',
+    OTEL_TRACES_SAMPLE_RATE: '7',
+    OTEL_EXPORTER_OTLP_ENDPOINT: 'not a url',
+    OTEL_EXPORTER_OTLP_HEADERS: 'broken',
+    OTEL_METRIC_EXPORT_INTERVAL: '0',
+  };
+  for (const [name, value] of Object.entries(bad)) {
+    assert.throws(
+      () => loadKitConfig({ [name]: value }, DEFAULTS),
+      (error: Error) => error.message.startsWith('bad settings') && error.message.includes(name),
+      `${name}=${value}`,
+    );
+  }
+  // the game's own limits go through the same schemas
+  for (const name of ['MAX_ROOMS', 'LOG_RETENTION_DAYS', 'MESSAGES_PER_10S', 'HEARTBEAT_MS']) {
+    for (const value of ['0', '-1', 'Infinity', 'many']) {
+      assert.throws(() => loadConfig({ [name]: value }), new RegExp(name), `${name}=${value}`);
+    }
+  }
+  assert.equal(loadConfig({ MAX_ROOMS: '' }).maxRooms, 200);
 });
 
 test('settings: the collector address may be pasted with a signal path, and headers are decoded', () => {
@@ -46,15 +70,15 @@ test('settings: the collector address may be pasted with a signal path, and head
     {
       OTEL_ENABLED: '1',
       OTEL_EXPORTER_OTLP_ENDPOINT: 'https://collector.example/v1/traces',
-      OTEL_EXPORTER_OTLP_HEADERS: 'x-key=a%20b,broken,other=1',
-      OTEL_TRACES_SAMPLE_RATE: '7',
+      OTEL_EXPORTER_OTLP_HEADERS: 'x-key=a%20b,other=1',
+      OTEL_TRACES_SAMPLE_RATE: '0.25',
     },
     DEFAULTS,
   );
   assert.equal(telemetry.enabled, true);
   assert.equal(telemetry.endpoint, 'https://collector.example');
   assert.deepEqual(telemetry.headers, { 'x-key': 'a b', other: '1' });
-  assert.equal(telemetry.sampleRate, 1);
+  assert.equal(telemetry.sampleRate, 0.25);
 });
 
 test('logs: an address, a name or a note never reaches a line, wherever it is put', async () => {

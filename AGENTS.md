@@ -89,7 +89,9 @@ Rules for anything that listens on a port (`apps/server/`):
   one message can cause is budgeted and yields.
 - Rate limits per connection and per address, above all on anything that writes to disk. Addresses
   are never logged; a proxy header is trusted only by an explicit setting.
-- Numeric configuration is finite and positive, else the default.
+- Every setting is a zod schema (`apps/server/kit/env.ts`, `apps/server/config.ts`), never a
+  hand-written parser. A value that is not allowed stops the server at start, naming the setting;
+  an empty value is the default.
 - Connection caps, a heartbeat, an idle timeout and a clean stop on SIGTERM.
 - The trust model (who may connect, who is trusted with what) is in `docs/GDD.md`; a change to it
   is a product decision.

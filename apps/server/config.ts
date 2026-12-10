@@ -1,9 +1,11 @@
-// Server settings from the environment. A numeric setting that is not finite and positive falls
-// back to its default, so a typo cannot switch a limit off.
+// Server settings from the environment, each one a zod schema. A value that is not allowed (a
+// limit that is not a finite number above zero, say) stops the server at start, naming the setting,
+// so a typo cannot switch a limit off.
 
 import packageJson from '../../package.json' with { type: 'json' };
 import { BUILD_HASH } from '../../src/version.ts';
-import { loadKitConfig, positive, type KitConfig } from './kit/index.ts';
+import { z } from 'zod';
+import { loadKitConfig, parseEnv, positive, text, type KitConfig } from './kit/index.ts';
 
 export interface ServerConfig {
   /** What every madtsuki game server shares: logging, telemetry, the stop grace, the admin token. */
@@ -51,6 +53,27 @@ export interface ServerConfig {
   trustProxy: boolean;
 }
 
+/** The room server's own settings, by the names an operator sets. */
+const gameEnvSchema = z.object({
+  FRAME_ANCESTORS: text("'self'"),
+  STATIC_DIR: text('dist'),
+  LOG_DIR: text('logs'),
+  LOG_RETENTION_DAYS: positive(30),
+  MAX_ROOMS: positive(200),
+  MAX_CONNECTIONS: positive(500),
+  MAX_CONNECTIONS_PER_ADDRESS: positive(20),
+  ROUND_EXTRA_MS: positive(9_000),
+  LEAVER_GRACE_MS: positive(8_000),
+  UNSEATED_MS: positive(15_000),
+  IDLE_ROOM_MS: positive(10 * 60_000),
+  MAX_MATCHES_PER_ROOM: positive(50),
+  MESSAGES_PER_10S: positive(30),
+  ADDRESS_MESSAGES_PER_10S: positive(120),
+  RATE_STRIKES: positive(5),
+  EMPTY_ROOM_MS: positive(60_000),
+  HEARTBEAT_MS: positive(15_000),
+});
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
   const kit = loadKitConfig(env, {
     service: 'lastdrop',
@@ -58,27 +81,28 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     commit: BUILD_HASH,
     port: 3210,
   });
+  const game = parseEnv(gameEnvSchema, env);
   return {
     kit,
-    frameAncestors: env.FRAME_ANCESTORS ?? "'self'",
+    frameAncestors: game.FRAME_ANCESTORS,
     port: kit.port,
-    staticDir: env.STATIC_DIR ?? 'dist',
-    logDir: env.LOG_DIR ?? 'logs',
-    logRetentionDays: positive(env.LOG_RETENTION_DAYS, 30),
-    maxRooms: positive(env.MAX_ROOMS, 200),
-    maxConnections: positive(env.MAX_CONNECTIONS, 500),
-    maxConnectionsPerAddress: positive(env.MAX_CONNECTIONS_PER_ADDRESS, 20),
-    roundExtraMs: positive(env.ROUND_EXTRA_MS, 9_000),
+    staticDir: game.STATIC_DIR,
+    logDir: game.LOG_DIR,
+    logRetentionDays: game.LOG_RETENTION_DAYS,
+    maxRooms: game.MAX_ROOMS,
+    maxConnections: game.MAX_CONNECTIONS,
+    maxConnectionsPerAddress: game.MAX_CONNECTIONS_PER_ADDRESS,
+    roundExtraMs: game.ROUND_EXTRA_MS,
     roundAllowanceMs: null,
-    leaverGraceMs: positive(env.LEAVER_GRACE_MS, 8_000),
-    unseatedMs: positive(env.UNSEATED_MS, 15_000),
-    idleRoomMs: positive(env.IDLE_ROOM_MS, 10 * 60_000),
-    maxMatchesPerRoom: positive(env.MAX_MATCHES_PER_ROOM, 50),
-    messagesPerTenSeconds: positive(env.MESSAGES_PER_10S, 30),
-    addressMessagesPerTenSeconds: positive(env.ADDRESS_MESSAGES_PER_10S, 120),
-    rateStrikes: positive(env.RATE_STRIKES, 5),
-    emptyRoomMs: positive(env.EMPTY_ROOM_MS, 60_000),
-    heartbeatMs: positive(env.HEARTBEAT_MS, 15_000),
+    leaverGraceMs: game.LEAVER_GRACE_MS,
+    unseatedMs: game.UNSEATED_MS,
+    idleRoomMs: game.IDLE_ROOM_MS,
+    maxMatchesPerRoom: game.MAX_MATCHES_PER_ROOM,
+    messagesPerTenSeconds: game.MESSAGES_PER_10S,
+    addressMessagesPerTenSeconds: game.ADDRESS_MESSAGES_PER_10S,
+    rateStrikes: game.RATE_STRIKES,
+    emptyRoomMs: game.EMPTY_ROOM_MS,
+    heartbeatMs: game.HEARTBEAT_MS,
     trustProxy: kit.trustProxy,
   };
 }

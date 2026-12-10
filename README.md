@@ -43,7 +43,8 @@ Match logs and reports go to `/data`. Behind a reverse proxy set `TRUST_PROXY=1`
 ### Running the server
 
 The server is the game's rooms on top of a kit every madtsuki game server shares
-(`apps/server/kit/`). The kit's settings have the same names in every game:
+(`apps/server/kit/`). Settings are zod schemas: a value that is not allowed stops the server at
+start and names the setting. The kit's settings have the same names in every game:
 
 | Setting                       | Default                 | What it does                                                                  |
 | ----------------------------- | ----------------------- | ----------------------------------------------------------------------------- |
