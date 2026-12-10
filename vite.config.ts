@@ -20,7 +20,8 @@ function gitHash(): string {
 
 // The room server (npm run server) listens on 3210; the dev server proxies the socket to it.
 export default defineConfig({
-  base: './',
+  // rooms have addresses of their own (/room/ABCD), so files are named from the site root
+  base: '/',
   plugins: [react(), tailwindcss()],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   define: { __BUILD_HASH__: JSON.stringify(gitHash()) },

@@ -16,7 +16,7 @@ import type { Options } from './options.ts';
 
 /** The link that opens the game and joins this room. */
 function inviteLink(code: string): string {
-  return `${window.location.origin}${window.location.pathname}?room=${code}`;
+  return `${window.location.origin}/room/${code}`;
 }
 
 export interface Session {
