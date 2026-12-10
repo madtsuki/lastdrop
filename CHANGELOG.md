@@ -1,5 +1,13 @@
 # lastdrop
 
+## 0.4.0
+
+### Minor Changes
+
+- [#4](https://github.com/madtsuki/lastdrop/pull/4) [`731b008`](https://github.com/madtsuki/lastdrop/commit/731b008c8572ec2a41d9c04a937fc6fd9652bd8e) Thanks [@dillonstreator](https://github.com/dillonstreator)! - Screens and rooms now have addresses of their own. Refreshing the page keeps you where you were:
+  in an online room you come straight back to your seat with the match as it stood, and the room's
+  address is its invite link, which now joins without a button to press.
+
 ## 0.3.0
 
 ### Minor Changes
