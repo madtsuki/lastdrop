@@ -289,6 +289,14 @@ screen shows both cups rounded and neither flask. Rematch keeps the room and the
 Nothing outlives a session but device options and the last five reported logs. No remote config,
 no seasons.
 
+**A refresh keeps a local match.** A match against a bot or in pass and play is kept for the tab
+(`sessionStorage`, `src/client/resume.ts`) as its seed and the inputs of the rounds already played.
+Loading the match's own page again replays them and lands at the start of the round that was open:
+a round in progress is poured again by both seats, never restored mid-pour. Quitting, finishing,
+loading any other page, closing the tab or a new build forgets it. The saved inputs hold both cups,
+as the page's memory already does in a local match. An online match comes back through its room's
+address instead (§11).
+
 ## 14. Distribution, marketing and money
 
 Not decided. The build is a static site plus one Node process, so any web host will do. The

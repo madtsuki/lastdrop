@@ -34,7 +34,9 @@ import {
   tId,
 } from './i18n.ts';
 import { useLocation, useRoute } from 'wouter';
-import { LocalReferee } from './local.ts';
+import { LocalReferee, type ResumePoint } from './local.ts';
+import { loadSaved, storeSaved } from './resume.ts';
+import { SIM_VERSION } from '../version.ts';
 import { TEXT_SCALES, devicePid, loadOptions, saveOptions, type Options } from './options.ts';
 import { HowToDialog, OptionsDialog } from './Dialogs.tsx';
 import { RivalPicker } from './RivalPicker.tsx';
@@ -54,6 +56,9 @@ function errorText(failure: OnlineFailure): string {
   const key = `error.${failure}`;
   return isStringKey(key) ? t(key) : t('error.generic');
 }
+
+/** A saved local match only replays on the build that recorded its inputs. */
+const BUILD = `${SIM_VERSION}/${tuningHash(tuning)}`;
 
 /** Where a screen lives. A refresh or a shared link lands on the same screen, not the home page. */
 const PATHS: Record<Screen, string> = { menu: '/', bot: '/bot', pass: '/pass', online: '/online' };
@@ -121,12 +126,44 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // A refresh in the middle of a local match comes back to the round that was open.
+  useEffect(() => {
+    const saved = loadSaved(BUILD);
+    if (saved === null) {
+      return;
+    }
+    const savedScreen = saved.bot === null ? 'pass' : 'bot';
+    if (screen !== savedScreen || !Object.hasOwn(tuning.tables, saved.table)) {
+      // loading any other page means the player left that match; it must not come back later
+      storeSaved(null);
+      return;
+    }
+    setTable(saved.table);
+    if (saved.bot !== null) {
+      const [savedRival, savedSkill] = saved.bot.split('/');
+      setRival(savedRival);
+      setSkill(savedSkill);
+    }
+    try {
+      startLocal(saved.bot, saved.table, saved.point);
+    } catch {
+      // a rival this build no longer has: the setup screen is the place to be
+      storeSaved(null);
+    }
+    // once, at load
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // The address and the match must agree. Landing on a room's address (a refresh, an invite link,
   // the back button) enters it; leaving the address of the match in play ends it.
   useEffect(() => {
     if (session !== null) {
       const home = session.roomCode !== null ? `/room/${session.roomCode}` : PATHS[session.mode];
       if (location !== home) {
+        if (session.roomCode === null) {
+          // the player walked away from a local match: there is nothing to come back to
+          storeSaved(null);
+        }
         setSession(null);
       }
       return;
@@ -170,21 +207,26 @@ export function App() {
       return;
     }
     // a local match goes back to its setup screen, which is where its address already points
+    storeSaved(null);
     setSession(null);
   };
 
-  const startLocal = (bot: string | null): void => {
+  const startLocal = (bot: string | null, tableId = table, resume?: ResumePoint): void => {
     audio.unlock();
     const referee = new LocalReferee({
-      world: buildWorld(tuning, table),
+      world: buildWorld(tuning, tableId),
       botsData,
       bot,
       pid: devicePid(),
+      resume,
+      onProgress: (point) => {
+        storeSaved(point === null ? null : { build: BUILD, table: tableId, bot, point });
+      },
     });
     setSession({
       referee,
       mode: bot === null ? 'pass' : 'bot',
-      botId: bot === null ? null : rival,
+      botId: bot === null ? null : bot.split('/')[0],
       id: (sessionCount.current += 1),
       waiting: '',
       roomCode: null,
