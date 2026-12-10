@@ -56,7 +56,7 @@ export function Home(props: { onMode(mode: ModeId): void; onRival(id: string): v
           <p className="max-w-prose text-lg text-muted-foreground text-pretty">{t('home.sub')}</p>
           <div className="flex flex-wrap gap-3">
             <Button className="cta h-14 px-7 text-lg" onClick={() => props.onMode('bot')}>
-              <Bot data-icon="inline-start" className="size-5" aria-hidden />
+              <Bot className="size-5" aria-hidden />
               {t('menu.playBot')}
             </Button>
             <Button
@@ -64,7 +64,7 @@ export function Home(props: { onMode(mode: ModeId): void; onRival(id: string): v
               className="h-14 px-6 text-lg"
               onClick={() => props.onMode('online')}
             >
-              <Globe data-icon="inline-start" className="size-5" aria-hidden />
+              <Globe className="size-5" aria-hidden />
               {t('home.playFriend')}
             </Button>
           </div>
@@ -97,7 +97,7 @@ export function Home(props: { onMode(mode: ModeId): void; onRival(id: string): v
                   onClick={() => props.onMode(mode.id)}
                 >
                   {t(mode.title)}
-                  <ArrowRight data-icon="inline-end" aria-hidden />
+                  <ArrowRight aria-hidden />
                 </Button>
               </CardFooter>
             </Card>
