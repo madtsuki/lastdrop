@@ -32,6 +32,7 @@ import { SIM_VERSION } from '../../src/version.ts';
 import { loadConfig, type ServerConfig } from './config.ts';
 import {
   createApp,
+  createChallenge,
   createLogger,
   guestsOnly,
   headersOf,
@@ -40,6 +41,7 @@ import {
   stopOnSignal,
   tracer,
   watchRuntime,
+  type Challenge,
   type IdentityProvider,
 } from './kit/index.ts';
 
@@ -68,6 +70,8 @@ interface Room {
   emptyTimer: NodeJS.Timeout | null;
   /** When something last happened here, for clearing out rooms nobody is playing in. */
   touchedAt: number;
+  /** The address that opened it, for the cap on rooms per address. Never logged or saved. */
+  openedFrom: string;
 }
 
 interface Connection {
@@ -99,6 +103,8 @@ export interface RunningServer {
 export interface ServerParts {
   /** Who is signed in. Guests only until madtsuki.com issues sessions. */
   identity?: IdentityProvider;
+  /** The check that a person is opening a room. From the settings unless a test stands in. */
+  challenge?: Challenge;
 }
 
 function send(socket: WebSocket | null, message: ServerMessage): void {
@@ -149,6 +155,7 @@ export async function startServer(
   const root = await createLogger(config.kit);
   const log = root.child({ module: 'rooms' });
   const runtime = watchRuntime();
+  const challenge = parts.challenge ?? createChallenge(config.kit, root);
   let draining = false;
   const rooms = new Map<string, Room>();
   const connections = new Set<Connection>();
@@ -194,6 +201,7 @@ export async function startServer(
     config: config.kit,
     log: root,
     identity,
+    challenge,
     runtime,
     staticDir: config.staticDir,
     frameAncestors: config.frameAncestors,
@@ -418,6 +426,14 @@ export async function startServer(
     send(connection.socket, { t: 'room', code: room.code, slot, table: room.table });
   }
 
+  function roomsOpenedFrom(address: string): number {
+    let count = 0;
+    for (const room of rooms.values()) {
+      count += room.openedFrom === address ? 1 : 0;
+    }
+    return count;
+  }
+
   async function onCreate(
     connection: Connection,
     message: ClientMessage & { t: 'create' },
@@ -427,10 +443,23 @@ export async function startServer(
       refuse(connection, 'version');
       return;
     }
+    if (!(await challenge.passes(message.challenge))) {
+      refuse(connection, 'challenge');
+      return;
+    }
+    // the check above waited on the provider: the socket may have closed or taken a seat since
+    if (connection.room !== null || connection.socket.readyState !== connection.socket.OPEN) {
+      return;
+    }
     // a server that is about to stop takes no new rooms: the player's retry lands on the next one
     const full = draining || rooms.size >= config.maxRooms;
     if (full || !Object.hasOwn(tuning.tables, message.table)) {
       refuse(connection, full ? 'busy' : 'bad_message');
+      return;
+    }
+    // one address holds a few rooms at most, so it takes many addresses to fill the server
+    if (roomsOpenedFrom(connection.address) >= config.maxRoomsPerAddress) {
+      refuse(connection, 'rate');
       return;
     }
     const room: Room = {
@@ -445,6 +474,7 @@ export async function startServer(
       roundEndsAt: 0,
       emptyTimer: null,
       touchedAt: Date.now(),
+      openedFrom: connection.address,
     };
     rooms.set(room.code, room);
     seatConnection(connection, room, 0);

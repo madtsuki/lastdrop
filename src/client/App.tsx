@@ -36,6 +36,7 @@ import {
 import { useLocation, useRoute } from 'wouter';
 import { LocalReferee, type ResumePoint } from './local.ts';
 import { loadSaved, storeSaved } from './resume.ts';
+import { challengeToken } from './challenge.ts';
 import { SIM_VERSION } from '../version.ts';
 import { TEXT_SCALES, devicePid, loadOptions, saveOptions, type Options } from './options.ts';
 import { HowToDialog, OptionsDialog } from './Dialogs.tsx';
@@ -246,7 +247,9 @@ export function App() {
     setStatus(t('online.connecting'));
     const room = new OnlineRoom(defaultSocketUrl(window.location), devicePid(), tuningHash(tuning));
     try {
-      const info = await room.enter(request);
+      // opening a room may need a token that says a person is asking; joining one never does
+      const entry = 'code' in request ? request : { ...request, challenge: await challengeToken() };
+      const info = await room.enter(entry);
       if (fromAddress && window.location.pathname !== `/room/${info.code}`) {
         // the player went elsewhere while the room was answering: they are not in it
         room.close();

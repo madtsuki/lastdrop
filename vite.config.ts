@@ -35,6 +35,12 @@ export default defineConfig({
     __BUILD_HASH__: JSON.stringify(gitHash()),
     __APP_VERSION__: JSON.stringify(releaseVersion()),
   },
-  server: { port: 5310, proxy: { '/ws': { target: 'ws://localhost:3210', ws: true } } },
+  server: {
+    port: 5310,
+    proxy: {
+      '/ws': { target: 'ws://localhost:3210', ws: true },
+      '/api': { target: 'http://localhost:3210' },
+    },
+  },
   build: { outDir: 'dist', chunkSizeWarningLimit: 1500 },
 });

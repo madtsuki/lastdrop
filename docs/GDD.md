@@ -267,6 +267,17 @@ and one `Authority` holding the only full sim and the only log.
   `X-Forwarded-For` entry, the one the proxy wrote. A socket that takes no seat in 15 s is closed;
   a room with no match in play and nothing happening for 10 minutes is removed; a room plays at
   most 50 matches.
+- **Running out of rooms.** The server holds `MAX_ROOMS` (200). So that one visitor cannot take
+  them all: an address opens or joins 30 rooms a minute, holds 20 sockets
+  (`MAX_CONNECTIONS_PER_ADDRESS`) and has at most 8 rooms open (`MAX_ROOMS_PER_ADDRESS`); past
+  that it is told `rate`. A room everyone has left is gone in a minute. Limits per address stop
+  one machine, not many, so an operator can also ask for a check that a person is opening the
+  room: with `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` set, a `create` must carry a token
+  from Cloudflare Turnstile, which the server asks Cloudflare about; without a good one the
+  answer is `challenge`. Joining a room, taking a seat back and playing never need it. It is off
+  by default: with it on, a player who opens a room loads a script from Cloudflare, which sees
+  their address; the server sends Cloudflare the token only, never the address. If Cloudflare
+  cannot be reached the room is opened anyway, so its outage is not the game's.
 - **Logs.** The server gzips each finished match to `logs/matches/` and each report to
   `logs/reports/`, pruned after 30 days. Both seats receive the same log at the end, without
   either player's device id or any report note.

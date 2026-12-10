@@ -8,14 +8,15 @@ import type { InputChange } from './authority.ts';
 export const SOCKET_PATH = '/ws';
 
 export type ClientMessage =
-  | { t: 'create'; table: string; pid: string; sim: string; tuning: string }
+  | { t: 'create'; table: string; pid: string; sim: string; tuning: string; challenge?: string }
   | { t: 'join'; code: string; pid: string; sim: string; tuning: string }
   | { t: 'pour'; round: number; changes: InputChange[] }
   | { t: 'report'; note?: string }
   | { t: 'rematch' };
 
 /** Why the server refused something. The client turns a code into words. */
-export type ServerErrorCode = 'no_room' | 'room_full' | 'version' | 'rate' | 'busy' | 'bad_message';
+export type ServerErrorCode =
+  'no_room' | 'room_full' | 'version' | 'rate' | 'busy' | 'challenge' | 'bad_message';
 
 export type ServerMessage =
   | { t: 'room'; code: string; slot: number; table: string }

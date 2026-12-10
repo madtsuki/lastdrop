@@ -8,6 +8,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { WebSocket } from 'ws';
 import { loadConfig } from '../apps/server/config.ts';
+import { createChallenge, type Post } from '../apps/server/kit/challenge.ts';
 import { loadKitConfig } from '../apps/server/kit/env.ts';
 import { createLogger } from '../apps/server/kit/log.ts';
 import { startServer, type RunningServer } from '../apps/server/server.ts';
@@ -260,6 +261,57 @@ test('draining: a server with nothing in play stops at once', async () => {
   const started = Date.now();
   await server.drain(5_000);
   assert.ok(Date.now() - started < 1_000);
+});
+
+test('challenge: off unless both keys are set; then a token is asked about, without the address', async () => {
+  const log = await createLogger(loadKitConfig({}, DEFAULTS));
+  const sent: { url: string; body: Record<string, string> }[] = [];
+  let answer: () => Response = () => Response.json({ success: true });
+  const post: Post = (url, init) => {
+    sent.push({ url, body: JSON.parse(String(init.body)) as Record<string, string> });
+    return Promise.resolve(answer());
+  };
+  for (const env of [{}, { TURNSTILE_SITE_KEY: 'site' }, { TURNSTILE_SECRET_KEY: 'secret' }]) {
+    const off = createChallenge(loadKitConfig(env, DEFAULTS), log, post);
+    assert.equal(off.required, false);
+    assert.deepEqual(off.forPage, { provider: null });
+    assert.equal(await off.passes(undefined), true);
+  }
+  assert.equal(sent.length, 0, 'no challenge set: the provider is never asked');
+
+  const keys = { TURNSTILE_SITE_KEY: 'site', TURNSTILE_SECRET_KEY: 'secret' };
+  const challenge = createChallenge(loadKitConfig(keys, DEFAULTS), log, post);
+  assert.equal(challenge.required, true);
+  // the page is given the public key and never the secret
+  assert.deepEqual(challenge.forPage, { provider: 'turnstile', siteKey: 'site' });
+  assert.equal(await challenge.passes(undefined), false);
+  assert.equal(await challenge.passes(''), false);
+  assert.equal(await challenge.passes('x'.repeat(2049)), false);
+  assert.equal(sent.length, 0, 'a missing or oversized token is refused without asking');
+
+  assert.equal(await challenge.passes('token-1'), true);
+  assert.equal(sent[0].url, 'https://challenges.cloudflare.com/turnstile/v0/siteverify');
+  assert.deepEqual(sent[0].body, { secret: 'secret', response: 'token-1' });
+  answer = () => Response.json({ success: false, 'error-codes': ['timeout-or-duplicate'] });
+  assert.equal(await challenge.passes('token-1'), false);
+  // the provider being down is not the game being down: the limits per address still hold
+  answer = () => new Response('bad gateway', { status: 502 });
+  assert.equal(await challenge.passes('token-2'), true);
+  answer = () => {
+    throw new Error('network');
+  };
+  assert.equal(await challenge.passes('token-3'), true);
+});
+
+test('http: the page can ask whether opening a room needs a challenge; by default it does not', async () => {
+  const server = await serverWith({});
+  try {
+    const answer = await fetch(`http://localhost:${server.port}/api/challenge`);
+    assert.deepEqual(await answer.json(), { provider: null });
+    assert.equal(answer.headers.get('cache-control'), 'no-store');
+  } finally {
+    await server.close();
+  }
 });
 
 test('the kit stands alone: it imports packages and its own files, nothing of the game', () => {

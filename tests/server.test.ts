@@ -5,7 +5,7 @@ import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { WebSocket } from 'ws';
 import { loadConfig, type ServerConfig } from '../apps/server/config.ts';
-import { startServer } from '../apps/server/server.ts';
+import { startServer, type ServerParts } from '../apps/server/server.ts';
 import { parseLog } from '../src/net/log.ts';
 import { OnlineRoom } from '../src/net/online.ts';
 import type { ClientMessage, ServerMessage } from '../src/net/protocol.ts';
@@ -253,14 +253,18 @@ test('when one player drops, only their cup is filled in; the one still here kee
 async function withServer(
   overrides: Partial<ServerConfig>,
   body: (port: number) => Promise<void>,
+  parts: ServerParts = {},
 ): Promise<void> {
-  const own = await startServer({
-    ...loadConfig({}),
-    port: 0,
-    staticDir: path.join(tmpdir(), 'lastdrop-no-static'),
-    logDir: mkdtempSync(path.join(tmpdir(), 'lastdrop-test-')),
-    ...overrides,
-  });
+  const own = await startServer(
+    {
+      ...loadConfig({}),
+      port: 0,
+      staticDir: path.join(tmpdir(), 'lastdrop-no-static'),
+      logDir: mkdtempSync(path.join(tmpdir(), 'lastdrop-test-')),
+      ...overrides,
+    },
+    parts,
+  );
   try {
     await body(own.port);
   } finally {
@@ -513,4 +517,68 @@ test('the client gives up when there is no way back, and says so once', async ()
   // and a little longer, to see that it is said only once
   await wait(300);
   assert.deepEqual(failures, ['connection']);
+});
+
+test('rooms per address: one address opens a few rooms and no more, until one of its rooms is gone', async () => {
+  await withServer({ maxRoomsPerAddress: 2, emptyRoomMs: 50 }, async (port) => {
+    const hosts: Client[] = [];
+    for (const pid of ['p_00000000000000c1', 'p_00000000000000c2']) {
+      const host = new Client(port);
+      await host.opened();
+      host.send({ t: 'create', table: 'shot', ...hello(pid) });
+      await host.expect('room');
+      hosts.push(host);
+    }
+    const third = new Client(port);
+    await third.opened();
+    third.send({ t: 'create', table: 'shot', ...hello('p_00000000000000c3') });
+    assert.deepEqual(await third.expect('error'), { t: 'error', code: 'rate' });
+    // joining is not opening: the cap does not keep a second player out of a room that exists
+    hosts[0].socket.close();
+    await wait(150);
+    third.send({ t: 'create', table: 'shot', ...hello('p_00000000000000c3') });
+    await third.expect('room');
+    hosts[1].socket.close();
+    third.socket.close();
+  });
+});
+
+test('challenge: with one set, opening a room needs a good token and joining one does not', async () => {
+  const asked: (string | undefined)[] = [];
+  const challenge = {
+    required: true,
+    forPage: { provider: 'turnstile' as const, siteKey: 'site-key' },
+    passes: (token: string | undefined): Promise<boolean> => {
+      asked.push(token);
+      return Promise.resolve(token === 'good-token');
+    },
+  };
+  await withServer(
+    {},
+    async (port) => {
+      const page = await fetch(`http://localhost:${port}/api/challenge`);
+      assert.deepEqual(await page.json(), { provider: 'turnstile', siteKey: 'site-key' });
+      const host = new Client(port);
+      await host.opened();
+      host.send({ t: 'create', table: 'shot', ...hello('p_00000000000000d1') });
+      assert.deepEqual(await host.expect('error'), { t: 'error', code: 'challenge' });
+      host.send({ t: 'create', table: 'shot', challenge: 'bad', ...hello('p_00000000000000d1') });
+      assert.deepEqual(await host.expect('error'), { t: 'error', code: 'challenge' });
+      host.send({
+        t: 'create',
+        table: 'shot',
+        challenge: 'good-token',
+        ...hello('p_00000000000000d1'),
+      });
+      const room = await host.expect('room');
+      const guest = new Client(port);
+      await guest.opened();
+      guest.send({ t: 'join', code: room.code, ...hello('p_00000000000000d2') });
+      await guest.expect('room');
+      assert.deepEqual(asked, [undefined, 'bad', 'good-token']);
+      host.socket.close();
+      guest.socket.close();
+    },
+    { challenge },
+  );
 });
